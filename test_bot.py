@@ -165,14 +165,18 @@ async def test():
     assert feature_detector.is_feature_query("hello good morning")[0] == False
 
     feat_text = get_features_info_text()
-    assert "WOLFMOD VIP SCRIPT V9.0" in feat_text
-    assert "VIP FEATURE DETAILED LIST" in feat_text
-    assert "Easy Arena Battle" in feat_text
-    assert "Hack Max Stats" in feat_text
-    assert "Clone Dragon" in feat_text
-    assert "No-Sample Trade" in feat_text
-    assert "FREE SCRIPT FEATURES" in feat_text
+    assert "WOLFMOD — DRAGON CITY SCRIPT (CLOUD EDITION)" in feat_text
+    assert "FREE EDITION FEATURES (V3.0)" in feat_text
+    assert "VIP EDITION FEATURES (V11.2 — FULL)" in feat_text
+    assert "Easy Arena" in feat_text
+    assert "Always Your Turn" in feat_text
+    assert "Auto-Battle &amp; Loop" in feat_text
+    assert "Auto Collect &amp; Claim" in feat_text
+    assert "No-Sample Orb Trade" in feat_text
+    assert "Unlimited Ad Speedup" in feat_text
+    assert "DEVICE SUPPORT &amp; REQUIREMENTS" in feat_text
     assert "wolfmod.xyz/dragon-city" in feat_text
+    assert len(emoji_mgr.strip_tg_emojis(emoji_mgr.format_msg(feat_text))) <= 4096
     print("Feature detector tests passed ✅")
 
     print("5.9 Testing Bypass Verified Skill & Skill Hacks Detector (Multilingual)...")
@@ -253,8 +257,9 @@ async def test():
     assert "wolfmod.xyz/dragon-city" in script_text
     assert "DRAGON CITY TOOL AND SCRIPT" in script_text
     assert "https://t.me/youtubewolfmod/492" in script_text
-    assert "https://t.me/youtubewolfmod/477" in script_text
-    assert "https://t.me/youtubewolfmod/434" in script_text
+    assert "https://t.me/youtubewolfmod/604" in script_text
+    assert config.VIP_SCRIPT_URL == "https://t.me/youtubewolfmod/604"
+    assert config.FREE_SCRIPT_URL == "https://t.me/youtubewolfmod/604"
 
     pc_text = get_pc_tool_text()
     assert "https://t.me/youtubewolfmod/492" in pc_text
@@ -265,11 +270,11 @@ async def test():
     assert "7-Day Trial" in pc_text
 
     vip_text = get_vip_script_text()
-    assert "https://t.me/youtubewolfmod/477" in vip_text
+    assert "https://t.me/youtubewolfmod/604" in vip_text
     assert "DRAGON CITY VIP SCRIPT" in vip_text
 
     free_text = get_free_script_text()
-    assert "https://t.me/youtubewolfmod/434" in free_text
+    assert "https://t.me/youtubewolfmod/604" in free_text
     assert "DRAGON CITY FREE SCRIPT" in free_text
 
     # Test keyboards
