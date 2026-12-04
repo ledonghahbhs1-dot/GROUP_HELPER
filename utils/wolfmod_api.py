@@ -81,7 +81,7 @@ async def create_vietqr_invoice(username: str, amount_vnd: int) -> Optional[Dict
     """
     Creates a Vietnamese bank-transfer (VietQR / SePay) payment order via the
     wolfmod.xyz backend. amount_vnd must be one of the backend's accepted VND
-    tiers (25000 = 2-day, 150000 = 30-day, 700000 = lifetime).
+    tiers (75000 = 7-day, 150000 = 30-day, 375000 = 90-day, 700000 = lifetime).
     Returns the decrypted response dict (pendingId, transferCode, memo, amount,
     bankName, accountName, accountNo, qrUrl, qrBase64) on success, or None.
     """

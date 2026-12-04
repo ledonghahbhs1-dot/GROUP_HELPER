@@ -529,7 +529,7 @@ def get_pricing_info_text() -> str:
         f"{emoji_mgr.price_title} <b>DRAGON CITY VIP PRICING &amp; PACKAGES</b> {emoji_mgr.price_title}\n\n"
         f"{emoji_mgr.fire} <b>VIP SCRIPT V11.2 — CLOUD EDITION (Android / Emulator):</b>\n"
         f"{emoji_mgr.free_script} <b>Free Edition (V3.0):</b> <code>FREE</code> (Type <code>/freescript</code>)\n"
-        f"{emoji_mgr.price_2days} <b>2 Days VIP Access:</b> <code>$1 USD</code> (1$ / 2 Days)\n"
+        f"{emoji_mgr.price_2days} <b>7 Days VIP Access:</b> <code>$3 USD</code> (3$ / 7 Days)\n"
         f"{emoji_mgr.price_30days} <b>30 Days VIP Access:</b> <code>$7 USD</code> (7$ / 30 Days)\n\n"
         f"━━━━━━━━━━━━━━━━━━━━\n"
         f"{emoji_mgr.vip} <b>VIP TOOL PC PACKAGES:</b>\n"
@@ -601,7 +601,7 @@ def get_features_info_text() -> str:
         f"━━━━━━━━━━━━━━━━━━━━\n"
         f"{emoji_mgr.diamond} <b>DOWNLOADS, PRICING &amp; SUPPORT:</b>\n"
         f"{emoji_mgr.check} <b>Website &amp; VIP Keys:</b> <a href=\"https://www.wolfmod.xyz/dragon-city\">https://www.wolfmod.xyz/dragon-city</a>\n"
-        f"{emoji_mgr.check} <b>VIP Pricing:</b> Type <code>price</code> ($1 / 2 Days, $7 / 30 Days) | <b>Payment:</b> <code>/pay</code>\n"
+        f"{emoji_mgr.check} <b>VIP Pricing:</b> Type <code>price</code> ($3 / 7 Days, $7 / 30 Days) | <b>Payment:</b> <code>/pay</code>\n"
         f"{emoji_mgr.check} <b>Facebook:</b> <a href=\"https://fb.com/wolfmodkk\">fb.com/wolfmodkk</a> | <b>Support:</b> {emoji_mgr.vip} :@wolfmodyt {emoji_mgr.vip}"
     )
 

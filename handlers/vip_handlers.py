@@ -27,8 +27,8 @@ router = Router(name="vip_handlers")
 
 # Must match the exact "plan" values / VND tiers the wolfmod.xyz backend expects
 # (api/index.ts: POST /api/vip/purchase-usdt, POST /api/buy-vip/vietqr-create)
-VIP_PLANS: Dict[str, Dict[str, str]] = {
-    "2day": {"label": "2 Days - $1 USD", "usd": "1", "vnd": 25000, "duration": "2 Days"},
+VIP_PLANS: Dict[str, Dict[str, Any]] = {
+    "7day": {"label": "7 Days - $3 USD", "usd": "3", "vnd": 75000, "duration": "7 Days"},
     "1month": {"label": "30 Days - $7 USD", "usd": "7", "vnd": 150000, "duration": "30 Days"},
 }
 
@@ -106,11 +106,11 @@ def format_plan_button_label(plan: str, info: Dict[str, Any]) -> str:
 
 
 async def build_plan_keyboard() -> InlineKeyboardMarkup:
-    plan_2day = await get_plan_pricing("2day")
+    plan_7day = await get_plan_pricing("7day")
     plan_1month = await get_plan_pricing("1month")
     return InlineKeyboardMarkup(inline_keyboard=[
         [InlineKeyboardButton(
-            text=format_plan_button_label('2day', plan_2day), callback_data="vipbuy:2day",
+            text=format_plan_button_label('7day', plan_7day), callback_data="vipbuy:7day",
             icon_custom_emoji_id=config.CHOOSE_ID,
         )],
         [InlineKeyboardButton(
@@ -146,7 +146,7 @@ async def send_vip_plan_menu(bot: Bot, chat_id: int):
         f"{emoji_mgr.vip} <b>BUY VIP KEY - DRAGON CITY</b> {emoji_mgr.vip}\n\n"
         f"{emoji_mgr.choose} Choose a plan below. Pay with crypto (USDT) or bank transfer (VietQR) - "
         f"your key is delivered <b>automatically</b> right after payment is confirmed.\n\n"
-        f"<b>💎 2 Days:</b> $1 USD\n"
+        f"<b>💎 7 Days:</b> $3 USD\n"
         f"{month_line}\n\n"
         f"{emoji_mgr.diamond} <i>Need help?</i> DM {emoji_mgr.vip} {emoji_mgr.tele_logo} :@wolfmodyt"
     )

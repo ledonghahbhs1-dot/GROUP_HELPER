@@ -20,7 +20,7 @@ PRICING_KEYWORDS_RAW = [
     "check gia", "check giá", "xin gia", "xin giá", "hoi gia", "hỏi giá",
     "gia bao nhieu", "giá bao nhiêu", "bao nhieu", "bao nhiêu", "bao nhieu tien", "bao nhiêu tiền",
     "bao nhieu 1 key", "bao nhiêu 1 key", "bao nhieu 1 thang", "bao nhiêu 1 tháng",
-    "gia 1 thang", "giá 1 tháng", "gia 30 ngay", "giá 30 ngày", "gia 2 ngay", "giá 2 ngày",
+    "gia 1 thang", "giá 1 tháng", "gia 30 ngay", "giá 30 ngày", "gia 7 ngay", "giá 7 ngày", "gia 2 ngay", "giá 2 ngày",
     "gia tool pc", "giá tool pc", "gia pc", "giá pc", "bang gia pc", "bảng giá pc", "goi pc", "gói pc", "goi tool pc", "gói tool pc",
     "het bao nhieu", "hết bao nhiêu", "ton bao nhieu", "tốn bao nhiêu", "gia sub", "giá sub",
     "gia the nao", "giá thế nào", "gia re", "giá rẻ", "mat bao nhieu", "mất bao nhiêu",
