@@ -305,11 +305,7 @@ async def cmd_help(message: Message):
 @router.message(Command("features", "feature", "tinhnang", "chucnang", "menu"))
 async def cmd_features(message: Message):
     text = get_features_info_text()
-    full_text = emoji_mgr.format_msg(text)
-    try:
-        await message.answer(full_text, parse_mode="HTML", disable_web_page_preview=True)
-    except TelegramBadRequest:
-        await message.answer(emoji_mgr.strip_tg_emojis(full_text), parse_mode="HTML", disable_web_page_preview=True)
+    await safe_answer(message, emoji_mgr.format_msg(text), parse_mode="HTML", disable_web_page_preview=True)
 
 # -------------------------------------------------------------
 # PRICING COMMAND (/price, /pricing, /cost, /rate, /rates, /gia)
@@ -317,11 +313,7 @@ async def cmd_features(message: Message):
 @router.message(Command("price", "pricing", "cost", "rate", "rates", "gia"))
 async def cmd_price(message: Message):
     text = get_pricing_info_text()
-    full_text = emoji_mgr.format_msg(text)
-    try:
-        await message.answer(full_text, parse_mode="HTML", disable_web_page_preview=True)
-    except TelegramBadRequest:
-        await message.answer(emoji_mgr.strip_tg_emojis(full_text), parse_mode="HTML", disable_web_page_preview=True)
+    await safe_answer(message, emoji_mgr.format_msg(text), parse_mode="HTML", disable_web_page_preview=True)
 
 # -------------------------------------------------------------
 # PAYMENT METHODS COMMAND (/pay, /payment, /bank, /donate, /buy, /stk)
@@ -329,11 +321,7 @@ async def cmd_price(message: Message):
 @router.message(Command("pay", "payment", "bank", "donate", "buy", "stk"))
 async def cmd_payment(message: Message):
     text = get_payment_info_text()
-    full_text = emoji_mgr.format_msg(text)
-    try:
-        await message.answer(full_text, parse_mode="HTML", disable_web_page_preview=True)
-    except TelegramBadRequest:
-        await message.answer(emoji_mgr.strip_tg_emojis(full_text), parse_mode="HTML", disable_web_page_preview=True)
+    await safe_answer(message, emoji_mgr.format_msg(text), parse_mode="HTML", disable_web_page_preview=True)
 
 # -------------------------------------------------------------
 # SCRIPT & TOOL & VIP KEY COMMAND (/script, /tool, /key, /free, /dragoncity, /dc)
@@ -341,14 +329,10 @@ async def cmd_payment(message: Message):
 @router.message(Command("script", "tool", "key", "free", "vipkey", "dragoncity", "dc"))
 async def cmd_script(message: Message, bot: Bot):
     text = get_script_tool_info_text()
-    full_text = emoji_mgr.format_msg(text)
     chat_type = "private" if message.chat.type == "private" else "group"
     from handlers.member_handlers import build_all_scripts_keyboard
     keyboard = await build_all_scripts_keyboard(bot, chat_type)
-    try:
-        await message.answer(full_text, parse_mode="HTML", disable_web_page_preview=True, reply_markup=keyboard)
-    except TelegramBadRequest:
-        await message.answer(emoji_mgr.strip_tg_emojis(full_text), parse_mode="HTML", disable_web_page_preview=True, reply_markup=keyboard)
+    await safe_answer(message, emoji_mgr.format_msg(text), parse_mode="HTML", disable_web_page_preview=True, reply_markup=keyboard)
 
 # -------------------------------------------------------------
 # TOOL PC COMMAND (/pc, /toolpc, /pctool, /pcprice, /pricepc)
@@ -356,14 +340,10 @@ async def cmd_script(message: Message, bot: Bot):
 @router.message(Command("pc", "toolpc", "pctool", "pcprice", "pricepc"))
 async def cmd_pc_tool(message: Message, bot: Bot):
     text = get_pc_tool_text()
-    full_text = emoji_mgr.format_msg(text)
     chat_type = "private" if message.chat.type == "private" else "group"
     from handlers.member_handlers import build_pc_tool_keyboard
     keyboard = await build_pc_tool_keyboard(bot, chat_type)
-    try:
-        await message.answer(full_text, parse_mode="HTML", disable_web_page_preview=True, reply_markup=keyboard)
-    except TelegramBadRequest:
-        await message.answer(emoji_mgr.strip_tg_emojis(full_text), parse_mode="HTML", disable_web_page_preview=True, reply_markup=keyboard)
+    await safe_answer(message, emoji_mgr.format_msg(text), parse_mode="HTML", disable_web_page_preview=True, reply_markup=keyboard)
 
 # -------------------------------------------------------------
 # TRANSLATE COMMAND (/tr, /translate)
