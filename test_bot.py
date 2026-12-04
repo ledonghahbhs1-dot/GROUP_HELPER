@@ -102,6 +102,7 @@ async def test():
     assert pricing_detector.is_pricing_query("xin bảng giá vip với ad")[0] == True
     assert pricing_detector.is_pricing_query("gia key het bao nhieu tien")[0] == True
     assert pricing_detector.is_pricing_query("cho em xin gia 30 ngay")[0] == True
+    assert pricing_detector.is_pricing_query("cho em xin gia 7 ngay")[0] == True
 
     # Spanish & Portuguese
     assert pricing_detector.is_pricing_query("cuanto cuesta el vip?")[0] == True
@@ -136,10 +137,14 @@ async def test():
     assert pricing_detector.is_pricing_query("pc price")[0] == True
 
     pricing_text = get_pricing_info_text()
-    assert "$1 USD" in pricing_text or "1$" in pricing_text
-    assert "2 Days" in pricing_text or "2/ngày" in pricing_text
+    assert "$3 USD" in pricing_text or "3$" in pricing_text
+    assert "7 Days" in pricing_text or "7 ngày" in pricing_text
+    assert "$1 USD" not in pricing_text and "2 Days" not in pricing_text
     assert "$7 USD" in pricing_text or "7$" in pricing_text
     assert "30 Days" in pricing_text or "30 ngày" in pricing_text
+    from handlers.vip_handlers import VIP_PLANS
+    assert "7day" in VIP_PLANS and VIP_PLANS["7day"]["usd"] == "3" and VIP_PLANS["7day"]["vnd"] == 75000
+    assert "2day" not in VIP_PLANS
     assert "$5 USD" in pricing_text
     assert "$15 USD" in pricing_text
     assert "$35 USD" in pricing_text
@@ -176,6 +181,8 @@ async def test():
     assert "Unlimited Ad Speedup" in feat_text
     assert "DEVICE SUPPORT &amp; REQUIREMENTS" in feat_text
     assert "wolfmod.xyz/dragon-city" in feat_text
+    assert "$3 / 7 Days" in feat_text
+    assert "$1 / 2 Days" not in feat_text
     assert len(emoji_mgr.strip_tg_emojis(emoji_mgr.format_msg(feat_text))) <= 4096
     print("Feature detector tests passed ✅")
 
