@@ -348,6 +348,23 @@ async def safe_answer(message, text: str, delay_sec: int = 0, **kwargs):
         asyncio.create_task(_delayed_delete(msg, delay_sec))
     return msg
 
+async def safe_reply(message, text: str, delay_sec: int = 0, **kwargs):
+    """Helper to reply directly to a message safely handling tg-emoji tags with auto-retry and auto-delete"""
+    msg = None
+    try:
+        msg = await _try_send_stripping_bad_emojis(message.reply, text, **kwargs)
+    except Exception as e:
+        logger.error(f"Error in safe_reply: {e}")
+        try:
+            msg = await message.reply(emoji_mgr.strip_tg_emojis(text), parse_mode="HTML", **kwargs)
+        except Exception:
+            pass
+
+    if msg and delay_sec > 0:
+        import asyncio
+        asyncio.create_task(_delayed_delete(msg, delay_sec))
+    return msg
+
 async def safe_send_message(bot, chat_id: int, text: str, delay_sec: int = 0, **kwargs):
     """Helper to send a message to a chat safely handling tg-emoji tags with auto-retry and auto-delete"""
     msg = None
@@ -359,6 +376,23 @@ async def safe_send_message(bot, chat_id: int, text: str, delay_sec: int = 0, **
         logger.error(f"Error in safe_send_message: {e}")
         try:
             msg = await bot.send_message(chat_id=chat_id, text=emoji_mgr.strip_tg_emojis(text), parse_mode="HTML", **kwargs)
+        except Exception:
+            pass
+
+    if msg and delay_sec > 0:
+        import asyncio
+        asyncio.create_task(_delayed_delete(msg, delay_sec))
+    return msg
+
+async def safe_reply(message, text: str, delay_sec: int = 0, **kwargs):
+    """Helper to reply directly to a message safely handling tg-emoji tags with auto-retry and auto-delete"""
+    msg = None
+    try:
+        msg = await _try_send_stripping_bad_emojis(message.reply, text, **kwargs)
+    except Exception as e:
+        logger.error(f"Error in safe_reply: {e}")
+        try:
+            msg = await message.reply(emoji_mgr.strip_tg_emojis(text), parse_mode="HTML", **kwargs)
         except Exception:
             pass
 
@@ -550,16 +584,16 @@ def get_features_info_text() -> str:
     """Returns formatted Cloud Edition Free (V3.0) & VIP (V11.2) Script feature list"""
     return (
         f"{emoji_mgr.fire} <b>WOLFMOD — DRAGON CITY SCRIPT (CLOUD EDITION)</b> {emoji_mgr.fire}\n\n"
-        f"😵 <b>Supported Game Version:</b> Dragon City ALL VERSION\n"
-        f"🌐 <b>Languages:</b> English 🇬🇧 | Tiếng Việt 🇻🇳\n\n"
+        f"{emoji_mgr.star} <b>Supported Game Version:</b> Dragon City ALL VERSION\n"
+        f"{emoji_mgr.tool_access} <b>Languages:</b> English 🇬🇧 | Tiếng Việt 🇻🇳\n\n"
         f"━━━━━━━━━━━━━━━━━━━━\n"
         f"{emoji_mgr.free_script} <b>FREE EDITION FEATURES (V3.0)</b>\n"
         f"━━━━━━━━━━━━━━━━━━━━\n"
         f"{emoji_mgr.check} <b>Unlocked for Free:</b>\n"
         f"• 🏟️ Easy Arena\n"
         f"• ⏰ Always Your Turn\n"
-        f"• ⚡️ Speed Hack (Animation Speed)\n"
-        f"🛠 <b>Included Tools:</b>\n"
+        f"• {emoji_mgr.fire} Speed Hack (Animation Speed)\n"
+        f"{emoji_mgr.settings} <b>Included Tools:</b>\n"
         f"• Revert All Values, Hide GameGuardian Icon, Force Close Game\n"
         f"• Full VIP feature tree preview built-in\n\n"
         f"━━━━━━━━━━━━━━━━━━━━\n"
@@ -567,20 +601,20 @@ def get_features_info_text() -> str:
         f"━━━━━━━━━━━━━━━━━━━━\n"
         f"<i>(Includes everything in FREE + all 8 VIP categories unlocked)</i>\n\n"
         f"{emoji_mgr.check} <b>1. Battle Mods</b>\n"
-        f"• 🤖 <b>Auto-Battle &amp; Loop:</b> Auto-Battle In Fight, Auto Loop Arena / League / Quest <i>(x86_64 emulators)</i>\n"
+        f"• {emoji_mgr.automation_bullet} <b>Auto-Battle &amp; Loop:</b> Auto-Battle In Fight, Auto Loop Arena / League / Quest <i>(x86_64 emulators)</i>\n"
         f"• 🏟️ <b>Easy Arena</b>\n"
         f"• 🏆 <b>Leagues / Friendly / Rescue:</b> Auto Win Once, Auto Lose Once, Auto Win Loop, Restore Original Opponents\n"
         f"• 🏰 <b>Easy Quest Battle:</b> Auto Farm Orb, Auto Quest Win / Lose, Scan Active Quest Stage\n"
-        f"• ⚡️ <b>One-Hit Titan &amp; Break All Bars</b> | 💥 <b>One-Hit All Modes</b>\n"
-        f"• 🛡 <b>God Mode</b> | 🚫 <b>Remove Opponent Perks (Arena)</b> | 📊 <b>Combat / Battle Stats</b>\n\n"
+        f"• {emoji_mgr.fire} <b>One-Hit Titan &amp; Break All Bars</b> | 💥 <b>One-Hit All Modes</b>\n"
+        f"• {emoji_mgr.shield} <b>God Mode</b> | {emoji_mgr.prohibited} <b>Remove Opponent Perks (Arena)</b> | 📊 <b>Combat / Battle Stats</b>\n\n"
         f"{emoji_mgr.check} <b>2. Dragon Mods</b>\n"
         f"• 📊 <b>Set Dragon Level (1 - 70)</b> | 🖼 <b>Unlock All Dragon Skins</b>\n"
-        f"• 🎁 <b>Dragon Feed Ads Button (FEED x1)</b> | 🟡 <b>Bypass Busy Status</b>\n"
+        f"• {emoji_mgr.free_script} <b>Dragon Feed Ads Button (FEED x1)</b> | 🟡 <b>Bypass Busy Status</b>\n"
         f"• 📜 <b>Clone Dragon:</b> Apply to 1 Dragon or All Dragons\n\n"
         f"{emoji_mgr.check} <b>3. Tree of Life Mods</b>\n"
-        f"• ⚖️ <b>No-Sample Orb Trade</b> | 🔒 <b>No-Duplicate Recall (2 modes)</b>\n\n"
+        f"• ⚖️ <b>No-Sample Orb Trade</b> | {emoji_mgr.lock} <b>No-Duplicate Recall (2 modes)</b>\n\n"
         f"{emoji_mgr.check} <b>4. Skill Hacks</b>\n"
-        f"• 🔫 <b>Bypass Verified Attack Skills</b> | 💊 <b>Train Skill Attack Early</b> | ⚡ <b>No Skill Cooldown (0 Turn)</b>\n\n"
+        f"• 🔫 <b>Bypass Verified Attack Skills</b> | 💊 <b>Train Skill Attack Early</b> | {emoji_mgr.fire} <b>No Skill Cooldown (0 Turn)</b>\n\n"
         f"{emoji_mgr.check} <b>5. Time &amp; Speed</b>\n"
         f"• 🏃‍♂ <b>Animation Speed Hack</b> | 🟡 <b>Unlimited Ad Speedup (-6h Hatch / Breed)</b> | 🐥 <b>Skip Hatch &amp; Breed Timer</b>\n\n"
         f"{emoji_mgr.check} <b>6. Event Mods</b>\n"
@@ -589,15 +623,15 @@ def get_features_info_text() -> str:
         f"• 🧺 <b>Auto Collect &amp; Claim:</b> Collect &amp; Claim All, Habitats / Farms / Towers, Goals / Pass / Events, Auto Loop <i>(x86_64 emulators)</i>\n"
         f"• 🏗️ <b>Move Habitat &amp; Buildings Freely</b>\n\n"
         f"{emoji_mgr.check} <b>8. Extra Tools &amp; Protection</b>\n"
-        f"• 🚫 <b>Block Ads &amp; Private DNS AdBlocker</b> | ⏭️ <b>Skip Rewarded Ads</b> <i>(x86_64 emulators)</i>\n"
-        f"• 🛡 <b>Block Connection Error</b> (\"Something went wrong\")\n"
-        f"• 🛠 <b>Optimal Memory Ranges Setup &amp; Revert / Unfreeze Values</b> | 💼 <b>Admin Privileges / Commands</b>\n\n"
+        f"• {emoji_mgr.prohibited} <b>Block Ads &amp; Private DNS AdBlocker</b> | ⏭️ <b>Skip Rewarded Ads</b> <i>(x86_64 emulators)</i>\n"
+        f"• {emoji_mgr.shield} <b>Block Connection Error</b> (\"Something went wrong\")\n"
+        f"• {emoji_mgr.settings} <b>Optimal Memory Ranges Setup &amp; Revert / Unfreeze Values</b> | 💼 <b>Admin Privileges / Commands</b>\n\n"
         f"━━━━━━━━━━━━━━━━━━━━\n"
-        f"📱 <b>DEVICE SUPPORT &amp; REQUIREMENTS</b>\n"
-        f"• 🤖 <b>OS:</b> Android 7.0+ / 12L+ | 🧩 <b>CPU:</b> 32-bit &amp; 64-bit (arm64-v8a, armeabi-v7a, x86, x86_64)\n"
-        f"• ⚙️ <b>Environments:</b> Rooted Android, Non-Root (Virtual Space / VPhoneOS), PC Emulators (LDPlayer, BlueStacks)\n"
-        f"• ⚠️ <b>Notes:</b> Auto-Battle &amp; Loop, Auto Collect &amp; Claim, Skip Rewarded Ads require an <b>x86_64 emulator</b>. Block Ads auto-blocks on Root or uses built-in Private DNS on Non-Root.\n"
-        f"• 🧰 <b>GameGuardian:</b> GG v101.1 recommended | 🌐 <b>Network:</b> Internet required (Cloud auth)\n\n"
+        f"{emoji_mgr.star} <b>DEVICE SUPPORT &amp; REQUIREMENTS</b>\n"
+        f"• {emoji_mgr.automation_bullet} <b>OS:</b> Android 7.0+ / 12L+ | 🧩 <b>CPU:</b> 32-bit &amp; 64-bit (arm64-v8a, armeabi-v7a, x86, x86_64)\n"
+        f"• {emoji_mgr.settings} <b>Environments:</b> Rooted Android, Non-Root (Virtual Space / VPhoneOS), PC Emulators (LDPlayer, BlueStacks)\n"
+        f"• {emoji_mgr.warn} <b>Notes:</b> Auto-Battle &amp; Loop, Auto Collect &amp; Claim, Skip Rewarded Ads require an <b>x86_64 emulator</b>. Block Ads auto-blocks on Root or uses built-in Private DNS on Non-Root.\n"
+        f"• {emoji_mgr.settings} <b>GameGuardian:</b> GG v101.1 recommended | {emoji_mgr.tool_access} <b>Network:</b> Internet required (Cloud auth)\n\n"
         f"━━━━━━━━━━━━━━━━━━━━\n"
         f"{emoji_mgr.diamond} <b>DOWNLOADS, PRICING &amp; SUPPORT:</b>\n"
         f"{emoji_mgr.check} <b>Website &amp; VIP Keys:</b> <a href=\"https://www.wolfmod.xyz/dragon-city\">https://www.wolfmod.xyz/dragon-city</a>\n"

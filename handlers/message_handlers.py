@@ -8,6 +8,7 @@ from database.db import db
 from utils.emoji_helper import (
     emoji_mgr,
     safe_answer,
+    safe_reply,
     safe_send_message,
     schedule_auto_delete,
     get_payment_info_text,
@@ -818,10 +819,11 @@ async def inspect_message(message: Message, bot: Bot):
             if trans_res:
                 src_code, src_name, en_text = trans_res
                 reply_text = (
-                    f"🌐 <b>[Translated to English - {src_name}]:</b>\n"
+                    f"{emoji_mgr.tool_access} <b>[Translated to English - {src_name}]:</b>\n"
                     f"<i>\"{html.escape(en_text)}\"</i>"
                 )
-                await message.reply(
+                await safe_reply(
+                    message,
                     emoji_mgr.format_msg(reply_text),
                     parse_mode="HTML"
                 )

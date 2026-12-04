@@ -10,7 +10,7 @@ from aiogram.types import CallbackQuery, InlineKeyboardMarkup, InlineKeyboardBut
 
 import config
 from database.db import db
-from utils.emoji_helper import emoji_mgr, safe_send_message
+from utils.emoji_helper import emoji_mgr, safe_send_message, safe_answer
 from utils.logger import logger
 from utils.wolfmod_api import (
     create_vip_invoice,
@@ -138,7 +138,7 @@ async def send_vip_plan_menu(bot: Bot, chat_id: int):
     """Shows the VIP plan picker. Entry point for the "Buy VIP Key" deep link."""
     plan_1month = await get_plan_pricing("1month")
     month_line = (
-        f"<b>🔥 30 Days:</b> <s>${VIP_PLANS['1month']['usd']}</s> <b>${plan_1month['usd']} FLASH SALE!</b>"
+        f"{emoji_mgr.fire} <b>30 Days:</b> <s>${VIP_PLANS['1month']['usd']}</s> <b>${plan_1month['usd']} FLASH SALE!</b>"
         if plan_1month["on_sale"] else
         f"{emoji_mgr.vip} <b>30 Days:</b> ${VIP_PLANS['1month']['usd']} USD"
     )
@@ -146,7 +146,7 @@ async def send_vip_plan_menu(bot: Bot, chat_id: int):
         f"{emoji_mgr.vip} <b>BUY VIP KEY - DRAGON CITY</b> {emoji_mgr.vip}\n\n"
         f"{emoji_mgr.choose} Choose a plan below. Pay with crypto (USDT) or bank transfer (VietQR) - "
         f"your key is delivered <b>automatically</b> right after payment is confirmed.\n\n"
-        f"<b>💎 7 Days:</b> $3 USD\n"
+        f"{emoji_mgr.price_2days} <b>7 Days:</b> $3 USD\n"
         f"{month_line}\n\n"
         f"{emoji_mgr.diamond} <i>Need help?</i> DM {emoji_mgr.vip} {emoji_mgr.tele_logo} :@wolfmodyt"
     )
@@ -618,23 +618,23 @@ async def check_vip_by_transfer_code(message: Message, bot: Bot, transfer_code: 
         return
 
     if order.get("delivered_at"):
-        await message.answer("✅ Key already delivered. Please check messages above.")
+        await safe_answer(message, emoji_mgr.format_msg(f"{emoji_mgr.check} Key already delivered. Please check messages above."), parse_mode="HTML")
         return
 
-    await message.answer("🔍 Checking payment now...")
+    await safe_answer(message, emoji_mgr.format_msg(f"{emoji_mgr.price_2days} Checking payment now..."), parse_mode="HTML")
     outcome = await check_and_deliver_vip_order(bot, order)
     if outcome == "delivered":
         return
     if outcome == "paid_no_key":
-        await message.answer("✅ Payment found, but backend did not return a key. Please contact @wolfmodyt.")
+        await safe_answer(message, emoji_mgr.format_msg(f"{emoji_mgr.warn} Payment found, but backend did not return a key. Please contact {emoji_mgr.vip} :@wolfmodyt."), parse_mode="HTML")
         return
     if outcome == "expired":
-        await message.answer("⌛ This order expired. If money left your bank, please contact @wolfmodyt with payment screenshot.")
+        await safe_answer(message, emoji_mgr.format_msg(f"{emoji_mgr.price_2days} This order expired. If money left your bank, please contact {emoji_mgr.vip} :@wolfmodyt with payment screenshot."), parse_mode="HTML")
         return
     if outcome == "error":
-        await message.answer("❌ Could not check status right now. Please try again later.")
+        await safe_answer(message, emoji_mgr.format_msg(f"{emoji_mgr.error} Could not check status right now. Please try again later."), parse_mode="HTML")
         return
-    await message.answer("⏳ Payment not received yet. Wait 1-2 minutes after bank transfer, then send the code again.")
+    await safe_answer(message, emoji_mgr.format_msg(f"{emoji_mgr.price_2days} Payment not received yet. Wait 1-2 minutes after bank transfer, then send the code again."), parse_mode="HTML")
 
 
 @router.message(Command("checkvip"))

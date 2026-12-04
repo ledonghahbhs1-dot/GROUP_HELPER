@@ -10,6 +10,7 @@ from database.db import db
 from utils.emoji_helper import (
     emoji_mgr,
     safe_answer,
+    safe_reply,
     safe_send_message,
     schedule_auto_delete,
     get_payment_info_text,
@@ -379,7 +380,7 @@ async def cmd_translate(message: Message):
 
     if not text_to_translate:
         help_text = (
-            f"🌐 <b>Language Translator:</b>\n\n"
+            f"{emoji_mgr.tool_access} <b>Language Translator:</b>\n\n"
             f"• Reply to any message with <code>/tr</code> to translate it into English.\n"
             f"• Or type <code>/tr [your text]</code> to translate text into English."
         )
@@ -390,16 +391,18 @@ async def cmd_translate(message: Message):
     if trans_res:
         src_code, src_name, en_text = trans_res
         reply_text = (
-            f"🌐 <b>[Translation - {src_name} ➡️ English]:</b>\n"
+            f"{emoji_mgr.tool_access} <b>[Translation - {src_name} ➡️ English]:</b>\n"
             f"<i>\"{html.escape(en_text)}\"</i>"
         )
-        await message.reply(
+        await safe_reply(
+            message,
             emoji_mgr.format_msg(reply_text),
             parse_mode="HTML"
         )
     else:
-        await message.reply(
-            emoji_mgr.format_msg("🌐 <i>Message is already in English or could not be translated.</i>"),
+        await safe_reply(
+            message,
+            emoji_mgr.format_msg(f"{emoji_mgr.tool_access} <i>Message is already in English or could not be translated.</i>"),
             parse_mode="HTML"
         )
 
@@ -482,7 +485,7 @@ async def execute_warn(message: Message, bot: Bot, command: Optional[CommandObje
     target_id, target_name, reason = await resolve_target(message, bot, command, raw_args)
     if not target_id:
         if target_name and target_name.startswith("@"):
-            err_txt = f"{emoji_mgr.warn} <b>USERNAME NOT FOUND:</b> No User ID found for {html.escape(target_name)} in group records!\n\n💡 Please reply directly to their message or enter User ID (e.g. <code>/warn 123456789</code>)!"
+            err_txt = f"{emoji_mgr.warn} <b>USERNAME NOT FOUND:</b> No User ID found for {html.escape(target_name)} in group records!\n\n{emoji_mgr.choose} Please reply directly to their message or enter User ID (e.g. <code>/warn 123456789</code>)!"
         else:
             err_txt = f"{emoji_mgr.warn} <b>TARGET REQUIRED:</b> Please enter a @username, User ID, or reply to a message (e.g. <code>/warn @masteroogwayv1 [reason]</code> or <code>/warn 123456789 [reason]</code>)!"
         err_msg = await safe_answer(message, emoji_mgr.format_msg(err_txt), parse_mode="HTML")
@@ -561,7 +564,7 @@ async def execute_unwarn(message: Message, bot: Bot, command: Optional[CommandOb
     target_id, target_name, _ = await resolve_target(message, bot, command, raw_args)
     if not target_id:
         if target_name and target_name.startswith("@"):
-            err_txt = f"{emoji_mgr.warn} <b>USERNAME NOT FOUND:</b> No User ID found for {html.escape(target_name)} in group records!\n\n💡 Please reply directly to their message or enter User ID (e.g. <code>/unwarn 123456789</code>)!"
+            err_txt = f"{emoji_mgr.warn} <b>USERNAME NOT FOUND:</b> No User ID found for {html.escape(target_name)} in group records!\n\n{emoji_mgr.choose} Please reply directly to their message or enter User ID (e.g. <code>/unwarn 123456789</code>)!"
         else:
             err_txt = f"{emoji_mgr.warn} <b>TARGET REQUIRED:</b> Please enter a @username, User ID, or reply to a message (e.g. <code>/unwarn @masteroogwayv1</code> or <code>/unwarn 123456789</code>)!"
         err_msg = await safe_answer(message, emoji_mgr.format_msg(err_txt), parse_mode="HTML")
@@ -646,7 +649,7 @@ async def execute_mute(message: Message, bot: Bot, command: Optional[CommandObje
     target_id, target_name, rem_args = await resolve_target(message, bot, command, raw_args)
     if not target_id:
         if target_name and target_name.startswith("@"):
-            err_txt = f"{emoji_mgr.warn} <b>USERNAME NOT FOUND:</b> No User ID found for {html.escape(target_name)} in group records!\n\n💡 Please reply directly to their message or enter User ID (e.g. <code>/mute 123456789 30m</code>)!"
+            err_txt = f"{emoji_mgr.warn} <b>USERNAME NOT FOUND:</b> No User ID found for {html.escape(target_name)} in group records!\n\n{emoji_mgr.choose} Please reply directly to their message or enter User ID (e.g. <code>/mute 123456789 30m</code>)!"
         else:
             err_txt = f"{emoji_mgr.warn} <b>TARGET REQUIRED:</b> Please enter a @username, User ID, or reply to a message (e.g. <code>/mute @masteroogwayv1 30m [reason]</code>)!"
         err_msg = await safe_answer(message, emoji_mgr.format_msg(err_txt), parse_mode="HTML")
@@ -712,7 +715,7 @@ async def execute_unmute(message: Message, bot: Bot, command: Optional[CommandOb
     target_id, target_name, _ = await resolve_target(message, bot, command, raw_args)
     if not target_id:
         if target_name and target_name.startswith("@"):
-            err_txt = f"{emoji_mgr.warn} <b>USERNAME NOT FOUND:</b> No User ID found for {html.escape(target_name)} in group records!\n\n💡 Please reply directly to their message or enter User ID (e.g. <code>/unmute 123456789</code>)!"
+            err_txt = f"{emoji_mgr.warn} <b>USERNAME NOT FOUND:</b> No User ID found for {html.escape(target_name)} in group records!\n\n{emoji_mgr.choose} Please reply directly to their message or enter User ID (e.g. <code>/unmute 123456789</code>)!"
         else:
             err_txt = f"{emoji_mgr.warn} <b>TARGET REQUIRED:</b> Please enter a @username, User ID, or reply to a message (e.g. <code>/unmute @masteroogwayv1</code> or <code>/unmute 123456789</code>)!"
         err_msg = await safe_answer(message, emoji_mgr.format_msg(err_txt), parse_mode="HTML")
@@ -762,7 +765,7 @@ async def execute_kick(message: Message, bot: Bot, command: Optional[CommandObje
     target_id, target_name, reason = await resolve_target(message, bot, command, raw_args)
     if not target_id:
         if target_name and target_name.startswith("@"):
-            err_txt = f"{emoji_mgr.warn} <b>USERNAME NOT FOUND:</b> No User ID found for {html.escape(target_name)} in group records!\n\n💡 Please reply directly to their message or enter User ID (e.g. <code>/kick 123456789</code>)!"
+            err_txt = f"{emoji_mgr.warn} <b>USERNAME NOT FOUND:</b> No User ID found for {html.escape(target_name)} in group records!\n\n{emoji_mgr.choose} Please reply directly to their message or enter User ID (e.g. <code>/kick 123456789</code>)!"
         else:
             err_txt = f"{emoji_mgr.warn} <b>TARGET REQUIRED:</b> Please enter a @username, User ID, or reply to a message (e.g. <code>/kick @masteroogwayv1 [reason]</code>)!"
         err_msg = await safe_answer(message, emoji_mgr.format_msg(err_txt), parse_mode="HTML")
@@ -817,7 +820,7 @@ async def execute_ban(message: Message, bot: Bot, command: Optional[CommandObjec
     target_id, target_name, reason = await resolve_target(message, bot, command, raw_args)
     if not target_id:
         if target_name and target_name.startswith("@"):
-            err_txt = f"{emoji_mgr.warn} <b>USERNAME NOT FOUND:</b> No User ID found for {html.escape(target_name)} in group records!\n\n💡 Please type <code>/banlist</code> to view and unban, or enter User ID (e.g. <code>/ban 123456789</code>)!"
+            err_txt = f"{emoji_mgr.warn} <b>USERNAME NOT FOUND:</b> No User ID found for {html.escape(target_name)} in group records!\n\n{emoji_mgr.choose} Please type <code>/banlist</code> to view and unban, or enter User ID (e.g. <code>/ban 123456789</code>)!"
         else:
             err_txt = f"{emoji_mgr.warn} <b>TARGET REQUIRED:</b> Please enter a @username, User ID, or reply to a message (e.g. <code>/ban @masteroogwayv1 [reason]</code> or <code>ban @masteroogwayv1</code>)!"
         err_msg = await safe_answer(message, emoji_mgr.format_msg(err_txt), parse_mode="HTML")
@@ -858,7 +861,7 @@ async def execute_ban(message: Message, bot: Bot, command: Optional[CommandObjec
             f"{emoji_mgr.shield} <b>Action:</b> <i>Banned permanently from the group.</i>"
         )
         keyboard = InlineKeyboardMarkup(inline_keyboard=[
-            [InlineKeyboardButton(text="🔓 Unban Member", callback_data=f"quick_unban:{target_id}")]
+            [InlineKeyboardButton(text="🔓 Unban Member", callback_data=f"quick_unban:{target_id}", icon_custom_emoji_id=config.WARN_ID)]
         ])
         await safe_answer(message, emoji_mgr.format_msg(text), reply_markup=keyboard, parse_mode="HTML")
     except Exception as e:
@@ -878,7 +881,7 @@ async def execute_unban(message: Message, bot: Bot, command: Optional[CommandObj
     target_id, target_name, _ = await resolve_target(message, bot, command, raw_args)
     if not target_id:
         if target_name and target_name.startswith("@"):
-            err_txt = f"{emoji_mgr.warn} <b>USERNAME NOT FOUND:</b> No User ID found for {html.escape(target_name)} in group records!\n\n💡 Please type <code>/banlist</code> to view and unban with 1-click, or enter User ID (e.g. <code>/unban 123456789</code>)!"
+            err_txt = f"{emoji_mgr.warn} <b>USERNAME NOT FOUND:</b> No User ID found for {html.escape(target_name)} in group records!\n\n{emoji_mgr.choose} Please type <code>/banlist</code> to view and unban with 1-click, or enter User ID (e.g. <code>/unban 123456789</code>)!"
         else:
             err_txt = f"{emoji_mgr.warn} <b>TARGET REQUIRED:</b> Please enter a @username, User ID, or reply to a message (e.g. <code>/unban @masteroogwayv1</code> or <code>/unban 123456789</code>)!"
         err_msg = await safe_answer(message, emoji_mgr.format_msg(err_txt), parse_mode="HTML")
@@ -933,9 +936,9 @@ async def execute_banlist(message: Message, bot: Bot):
         reason = u.get("reason") or "Rule violation"
         lines.append(f"<b>{idx}.</b> <a href='tg://user?id={u_id}'>{html.escape(u_name)}</a> {html.escape(u_uname)}\n└ ID: <code>{u_id}</code> | Reason: <i>{html.escape(reason)}</i>")
         btn_label = f"🔓 Unban {u['username'] or u_id}"[:30]
-        buttons.append([InlineKeyboardButton(text=btn_label, callback_data=f"quick_unban:{u_id}")])
+        buttons.append([InlineKeyboardButton(text=btn_label, callback_data=f"quick_unban:{u_id}", icon_custom_emoji_id=config.WARN_ID)])
 
-    lines.append(f"\n💡 <i>Click buttons below to unban or type:</i> <code>/unban &lt;ID or @username&gt;</code>")
+    lines.append(f"\n{emoji_mgr.choose} <i>Click buttons below to unban or type:</i> <code>/unban &lt;ID or @username&gt;</code>")
     keyboard = InlineKeyboardMarkup(inline_keyboard=buttons)
     await safe_answer(message, emoji_mgr.format_msg("\n".join(lines)), reply_markup=keyboard, parse_mode="HTML")
 
@@ -953,7 +956,7 @@ async def execute_resetwarns(message: Message, bot: Bot, command: Optional[Comma
     target_id, target_name, _ = await resolve_target(message, bot, command, raw_args)
     if not target_id:
         if target_name and target_name.startswith("@"):
-            err_txt = f"{emoji_mgr.warn} <b>USERNAME NOT FOUND:</b> No User ID found for {html.escape(target_name)} in group records!\n\n💡 Please reply directly to their message or enter User ID (e.g. <code>/resetwarns 123456789</code>)!"
+            err_txt = f"{emoji_mgr.warn} <b>USERNAME NOT FOUND:</b> No User ID found for {html.escape(target_name)} in group records!\n\n{emoji_mgr.choose} Please reply directly to their message or enter User ID (e.g. <code>/resetwarns 123456789</code>)!"
         else:
             err_txt = f"{emoji_mgr.warn} <b>TARGET REQUIRED:</b> Please enter a @username, User ID, or reply to a message (e.g. <code>/resetwarns @masteroogwayv1</code> or <code>/resetwarns 123456789</code>)!"
         err_msg = await safe_answer(message, emoji_mgr.format_msg(err_txt), parse_mode="HTML")
@@ -1119,7 +1122,7 @@ async def cmd_get_emoji(message: Message, bot: Bot):
     if not found_emojis:
         text = (
             f"{emoji_mgr.warn} <b>NO CUSTOM EMOJI FOUND!</b> {emoji_mgr.vip}\n\n"
-            f"💡 <b>Instructions:</b>\n"
+            f"{emoji_mgr.choose} <b>Instructions:</b>\n"
             f"{emoji_mgr.star} 1. Send a message containing your Telegram Premium animated custom emojis.\n"
             f"{emoji_mgr.star} 2. Reply to that message and type: <code>/get_emoji</code>\n"
             f"{emoji_mgr.star} Or send <code>/get_emoji</code> with VIP emojis in the same message.\n\n"
@@ -1221,7 +1224,7 @@ async def cmd_test_emoji(message: Message, command: CommandObject, bot: Bot):
     try:
         await message.answer(test_txt, parse_mode="HTML")
     except Exception as e:
-        await message.answer(f"❌ Telegram API rejected this emoji: {e}", parse_mode="HTML")
+        await safe_answer(message, emoji_mgr.format_msg(f"{emoji_mgr.error} Telegram API rejected this emoji: {html.escape(str(e))}"), parse_mode="HTML")
 
 # -------------------------------------------------------------
 # STATS COMMAND (ADMIN ONLY)

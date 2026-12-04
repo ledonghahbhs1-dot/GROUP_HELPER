@@ -19,22 +19,22 @@ def build_settings_keyboard(settings: dict) -> InlineKeyboardMarkup:
 
     return InlineKeyboardMarkup(inline_keyboard=[
         [
-            InlineKeyboardButton(text=f"🔥 Anti-Spam: {spam_status}", callback_data="toggle_anti_spam"),
-            InlineKeyboardButton(text=f"🔗 Anti-Link: {link_status}", callback_data="toggle_anti_link")
+            InlineKeyboardButton(text=f"🔥 Anti-Spam: {spam_status}", callback_data="toggle_anti_spam", icon_custom_emoji_id=config.FIRE_ID),
+            InlineKeyboardButton(text=f"🔗 Anti-Link: {link_status}", callback_data="toggle_anti_link", icon_custom_emoji_id=config.OPENLINK_ID)
         ],
         [
-            InlineKeyboardButton(text=f"🤖 Anti-Bot: {bot_status}", callback_data="toggle_anti_bot"),
-            InlineKeyboardButton(text=f"🤬 Anti-Profanity: {badwords_status}", callback_data="toggle_anti_badwords")
+            InlineKeyboardButton(text=f"🤖 Anti-Bot: {bot_status}", callback_data="toggle_anti_bot", icon_custom_emoji_id=config.AI_PRODUCTS_BUTTON_ICON_ID),
+            InlineKeyboardButton(text=f"🤬 Anti-Profanity: {badwords_status}", callback_data="toggle_anti_badwords", icon_custom_emoji_id=config.WARN_ID)
         ],
         [
-            InlineKeyboardButton(text=f"⚠️ Max Warnings: [{max_warns}]", callback_data="cycle_max_warns"),
-            InlineKeyboardButton(text=f"⚡ Punishment: [{warn_action}]", callback_data="cycle_warn_action")
+            InlineKeyboardButton(text=f"⚠️ Max Warnings: [{max_warns}]", callback_data="cycle_max_warns", icon_custom_emoji_id=config.WARN_ID),
+            InlineKeyboardButton(text=f"⚡ Punishment: [{warn_action}]", callback_data="cycle_warn_action", icon_custom_emoji_id=config.BUYVIP_BUTTON_ICON_ID)
         ],
         [
-            InlineKeyboardButton(text=f"🗑️ Auto-delete 30s: {auto_del_status}", callback_data="toggle_auto_del")
+            InlineKeyboardButton(text=f"🗑️ Auto-delete 30s: {auto_del_status}", callback_data="toggle_auto_del", icon_custom_emoji_id=config.PRICE_2DAYS_ID)
         ],
         [
-            InlineKeyboardButton(text="❌ Close Settings", callback_data="close_settings")
+            InlineKeyboardButton(text="❌ Close Settings", callback_data="close_settings", icon_custom_emoji_id=config.BACK_ID)
         ]
     ])
 

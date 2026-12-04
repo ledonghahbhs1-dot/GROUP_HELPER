@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional, Tuple
 
 from aiogram import Bot, Router
-from aiogram.exceptions import TelegramAPIError
+from aiogram.exceptions import TelegramAPIError, TelegramBadRequest
 from aiogram.filters import Command, CommandObject
 from aiogram.filters.chat_member_updated import ChatMemberUpdatedFilter, LEFT, KICKED
 from aiogram.types import ChatMemberUpdated, Message
@@ -19,6 +19,7 @@ import config
 from database.db import db
 from database.referral import ReferralStore, referral_store
 from utils.auth import is_admin_or_owner
+from utils.emoji_helper import emoji_mgr
 from utils.logger import logger
 
 router = Router(name="referral_handlers")
@@ -103,6 +104,22 @@ async def _is_admin(message: Message, bot: Bot) -> bool:
     return await is_admin_or_owner(message.chat.id, message.from_user, bot, getattr(message, "sender_chat", None))
 
 
+async def _reply_html(message: Message, text: str, **kwargs):
+    """Replies with HTML + VIP custom emojis, stripping <tg-emoji> if Telegram rejects them."""
+    try:
+        return await message.reply(text, parse_mode="HTML", **kwargs)
+    except TelegramBadRequest:
+        return await message.reply(emoji_mgr.strip_tg_emojis(text), parse_mode="HTML", **kwargs)
+
+
+async def _send_html(bot: Bot, chat_id: int, text: str, **kwargs):
+    """Sends HTML + VIP custom emojis via bot.send_message with clean fallback."""
+    try:
+        return await bot.send_message(chat_id, text, parse_mode="HTML", **kwargs)
+    except TelegramBadRequest:
+        return await bot.send_message(chat_id, emoji_mgr.strip_tg_emojis(text), parse_mode="HTML", **kwargs)
+
+
 # ---------------------------------------------------------------------------------------------------------------------
 # referral links
 # ---------------------------------------------------------------------------------------------------------------------
@@ -136,10 +153,11 @@ async def cmd_invite(message: Message, bot: Bot):
         await message.reply("Bot chưa có quyền tạo link mời (cần quyền \"Mời người dùng qua liên kết\"). Hãy báo admin.")
         return
     minutes = int(config.REFERRAL_CONFIRM_MINUTES)
-    await message.reply(
-        f"🔗 <b>Link mời riêng của bạn:</b>\n{html.escape(link)}\n\n"
+    await _reply_html(
+        message,
+        f"{emoji_mgr.openlink} <b>Link mời riêng của bạn:</b>\n{html.escape(link)}\n\n"
         f"Mỗi người vào nhóm bằng link này và ở lại ít nhất {minutes} phút sẽ được tính cho bạn. "
-        f"Xem tiến độ bằng /moi_cua_toi.", parse_mode="HTML", disable_web_page_preview=True)
+        f"Xem tiến độ bằng /moi_cua_toi.", disable_web_page_preview=True)
 
 
 @router.message(Command("moi_cua_toi", "my_referrals"))
@@ -151,15 +169,15 @@ async def cmd_my_referrals(message: Message, bot: Bot):
     counts = await referral_store.get_counts(message.chat.id, user.id)
     confirmed = counts["confirmed"]
     upcoming = [m for m in config.REFERRAL_MILESTONES if m > confirmed]
-    lines = [f"📊 <b>Lượt mời của bạn:</b> {confirmed} thành công"]
+    lines = [f"{emoji_mgr.star} <b>Lượt mời của bạn:</b> {confirmed} thành công"]
     if counts["pending"]:
-        lines.append(f"⏳ Đang chờ xác nhận: {counts['pending']} (cần ở lại {int(config.REFERRAL_CONFIRM_MINUTES)} phút)")
+        lines.append(f"{emoji_mgr.price_2days} Đang chờ xác nhận: {counts['pending']} (cần ở lại {int(config.REFERRAL_CONFIRM_MINUTES)} phút)")
     if upcoming:
-        lines.append(f"🎯 Mốc tiếp theo: {upcoming[0]} người (còn thiếu {upcoming[0] - confirmed})")
+        lines.append(f"{emoji_mgr.choose} Mốc tiếp theo: {upcoming[0]} người (còn thiếu {upcoming[0] - confirmed})")
     else:
-        lines.append("🏆 Bạn đã đạt tất cả các mốc hiện có. Cảm ơn bạn!")
+        lines.append(f"{emoji_mgr.vip} Bạn đã đạt tất cả các mốc hiện có. Cảm ơn bạn!")
     lines.append("Dùng /moi để lấy link mời riêng. Phần thưởng do admin xét thủ công.")
-    await message.reply("\n".join(lines), parse_mode="HTML")
+    await _reply_html(message, "\n".join(lines))
 
 
 async def on_member_joined(bot: Bot, event: ChatMemberUpdated, store: Optional[ReferralStore] = None) -> bool:
@@ -181,16 +199,18 @@ async def _announce_milestone(bot: Bot, chat_id: int, referrer_id: int, mileston
     name = await _display_name(referrer_id)
     tag = mention(referrer_id, name)
     try:
-        await bot.send_message(
-            chat_id, f"🎉 Chúc mừng {tag} đã mời thành công <b>{milestone}</b> thành viên vào nhóm! "
-                     f"Admin sẽ xét phần thưởng.", parse_mode="HTML")
+        await _send_html(
+            bot, chat_id,
+            f"{emoji_mgr.vip} Chúc mừng {tag} đã mời thành công <b>{milestone}</b> thành viên vào nhóm! "
+            f"Admin sẽ xét phần thưởng.")
     except TelegramAPIError as error:
         logger.warning("Milestone group message failed in %s: %s", chat_id, error)
     for admin_id in config.REFERRAL_ADMIN_IDS:
         try:
-            await bot.send_message(
-                admin_id, f"🏅 Mốc mời {milestone} người: {tag} (ID {referrer_id}) trong nhóm {chat_id}, hiện có {count} lượt "
-                          f"thành công. Hãy tự xét thưởng (bot KHÔNG tự cấp key/quà).", parse_mode="HTML")
+            await _send_html(
+                bot, admin_id,
+                f"{emoji_mgr.star} Mốc mời {milestone} người: {tag} (ID {referrer_id}) trong nhóm {chat_id}, hiện có {count} lượt "
+                f"thành công. Hãy tự xét thưởng (bot KHÔNG tự cấp key/quà).")
         except TelegramAPIError as error:
             logger.warning("Milestone admin note to %s failed: %s", admin_id, error)
 
@@ -258,9 +278,9 @@ async def process_due_referrals(bot: Bot, store: Optional[ReferralStore] = None)
 # manual group events
 # ---------------------------------------------------------------------------------------------------------------------
 def event_text(text: str, ends_at: Optional[int]) -> str:
-    body = f"📣 <b>SỰ KIỆN</b>\n\n{html.escape(text)}"
+    body = f"{emoji_mgr.welcome} <b>SỰ KIỆN</b>\n\n{html.escape(text)}"
     if ends_at:
-        body += f"\n\n⏳ <i>Kết thúc: {format_end(ends_at)}</i>"
+        body += f"\n\n{emoji_mgr.price_2days} <i>Kết thúc: {format_end(ends_at)}</i>"
     return body
 
 
@@ -270,7 +290,7 @@ async def cmd_event(message: Message, command: CommandObject, bot: Bot):
         await message.reply("Hãy dùng lệnh /su_kien trong nhóm.")
         return
     if not await _is_admin(message, bot):
-        await message.reply("⛔ Chỉ admin mới dùng được lệnh này.")
+        await _reply_html(message, f"{emoji_mgr.prohibited} Chỉ admin mới dùng được lệnh này.")
         return
     try:
         duration, pin, text = parse_event_args(command.args or "")
@@ -278,7 +298,7 @@ async def cmd_event(message: Message, command: CommandObject, bot: Bot):
         await message.reply(f"{error}\nCú pháp: /su_kien [2h|30m|1d] [nopin] <nội dung>")
         return
     ends_at = referral_store.now() + duration if duration else None
-    posted = await bot.send_message(message.chat.id, event_text(text, ends_at), parse_mode="HTML")
+    posted = await _send_html(bot, message.chat.id, event_text(text, ends_at))
     pinned = False
     if pin:
         try:
@@ -289,7 +309,7 @@ async def cmd_event(message: Message, command: CommandObject, bot: Bot):
     user_id = message.from_user.id if message.from_user else 0
     event_id = await referral_store.add_event(message.chat.id, text, user_id, posted.message_id, pinned, ends_at)
     note = "" if pinned or not pin else " (bot chưa ghim được: cần quyền ghim tin nhắn)"
-    await message.reply(f"✅ Đã đăng sự kiện #{event_id}{note}. Hủy bằng /huy_su_kien {event_id}.")
+    await _reply_html(message, f"{emoji_mgr.check} Đã đăng sự kiện #{event_id}{note}. Hủy bằng /huy_su_kien {event_id}.")
 
 
 @router.message(Command("su_kien_list", "events"))
@@ -301,12 +321,12 @@ async def cmd_event_list(message: Message):
     if not events:
         await message.reply("Hiện không có sự kiện nào đang diễn ra.")
         return
-    lines = ["📣 <b>Sự kiện đang diễn ra:</b>"]
+    lines = [f"{emoji_mgr.welcome} <b>Sự kiện đang diễn ra:</b>"]
     for event in events:
         snippet = html.escape(event["text"][:80] + ("…" if len(event["text"]) > 80 else ""))
         end = f" (đến {format_end(event['ends_at'])})" if event["ends_at"] else ""
         lines.append(f"#{event['id']}: {snippet}{end}")
-    await message.reply("\n".join(lines), parse_mode="HTML")
+    await _reply_html(message, "\n".join(lines))
 
 
 async def _unpin(bot: Bot, event: dict):
@@ -323,7 +343,7 @@ async def cmd_cancel_event(message: Message, command: CommandObject, bot: Bot):
         await message.reply("Hãy dùng lệnh /huy_su_kien trong nhóm.")
         return
     if not await _is_admin(message, bot):
-        await message.reply("⛔ Chỉ admin mới dùng được lệnh này.")
+        await _reply_html(message, f"{emoji_mgr.prohibited} Chỉ admin mới dùng được lệnh này.")
         return
     arg = (command.args or "").strip()
     active = await referral_store.active_events(message.chat.id)
@@ -341,7 +361,7 @@ async def cmd_cancel_event(message: Message, command: CommandObject, bot: Bot):
         await message.reply("Không tìm thấy sự kiện đang diễn ra với số đó.")
         return
     await _unpin(bot, event)
-    await message.reply(f"✅ Đã hủy sự kiện #{event['id']}.")
+    await _reply_html(message, f"{emoji_mgr.check} Đã hủy sự kiện #{event['id']}.")
 
 
 async def expire_events(bot: Bot, store: Optional[ReferralStore] = None) -> int:
@@ -353,7 +373,7 @@ async def expire_events(bot: Bot, store: Optional[ReferralStore] = None) -> int:
             continue
         await _unpin(bot, event)
         try:
-            await bot.send_message(event["chat_id"], f"⏹ Sự kiện #{event['id']} đã kết thúc. Cảm ơn mọi người đã tham gia!")
+            await _send_html(bot, event["chat_id"], f"{emoji_mgr.bell} Sự kiện #{event['id']} đã kết thúc. Cảm ơn mọi người đã tham gia!")
         except TelegramAPIError as error:
             logger.warning("Event end notice failed for %s: %s", event["id"], error)
         ended += 1

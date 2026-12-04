@@ -259,9 +259,9 @@ def build_captcha_text(chat_title: str, user_id: int, user_name: str, num1: int,
     group_name = html.escape(chat_title or "OUR GROUP")
     text = (
         f"{emoji_mgr.shield} <b>MEMBER VERIFICATION</b> {emoji_mgr.shield}\n\n"
-        f"👋 Welcome {user_mention} to <b>{group_name}</b>!\n"
+        f"{emoji_mgr.welcome} Welcome {user_mention} to <b>{group_name}</b>!\n"
         f"To verify that you are human and unlock sending messages, please select the correct answer below:\n\n"
-        f"👉 <b>{num1} + {num2} = ?</b>\n\n"
+        f"{emoji_mgr.choose} <b>{num1} + {num2} = ?</b>\n\n"
         f"<i>(Tap 1 of the 4 buttons below to verify)</i>"
     )
     return emoji_mgr.format_msg(text)
