@@ -18,14 +18,14 @@ router = Router(name="member_handlers")
 
 # The 8 major VIP feature categories (matches get_features_info_text() section headers)
 VIP_FEATURE_CATEGORIES = [
-    ("🛠", "App & Memory Tools"),
     ("🗡️", "Battle Mods"),
     ("🐉", "Dragon Mods"),
     ("🌳", "Tree of Life Mods"),
     ("🔱", "Skill Hacks"),
     ("⏱️", "Time & Speed"),
-    ("🎪", "Event Mods & Islands"),
-    ("📦", "Extra Tools"),
+    ("🎪", "Event Mods"),
+    ("🏝️", "Island & Buildings"),
+    ("📦", "Extra Tools & Protection"),
 ]
 
 # Prevent duplicate welcome messages for same user within 30s
@@ -91,7 +91,7 @@ def build_welcome_text(chat_title: str, user_id: int, user_name: str) -> str:
         f"• {emoji_mgr.star} <b>Payment Methods (VIP Key):</b> Type <code>pay</code> in chat or DM {emoji_mgr.vip} :@wolfmodyt\n"
         f"• {emoji_mgr.star} <b>Dragon City Tool & Script:</b> Type <code>tool</code> or <code>script</code>\n\n"
         f"━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-        f"{emoji_mgr.fire} <b>DRAGON CITY VIP FEATURES</b> {emoji_mgr.fire}\n"
+        f"{emoji_mgr.fire} <b>DRAGON CITY VIP FEATURES (V11.2 CLOUD)</b> {emoji_mgr.fire}\n"
         f"━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
         # Buttons below keep each category's own plain emoji (Telegram buttons
         # can't render animated <tg-emoji>); the message body uses the
@@ -120,7 +120,7 @@ async def build_buyvip_keyboard(bot: Bot, chat_type: str = "group") -> InlineKey
     ])
 
 async def build_vip_script_keyboard(bot: Bot, chat_type: str = "group") -> InlineKeyboardMarkup:
-    """Builds inline keyboard with direct download button for VIP Script (https://t.me/youtubewolfmod/477)"""
+    """Builds inline keyboard with direct download button for VIP Script (https://t.me/youtubewolfmod/604)"""
     download_btn = InlineKeyboardButton(
         text="Download VIP Script",
         url=config.VIP_SCRIPT_URL,
@@ -133,7 +133,7 @@ async def build_vip_script_keyboard(bot: Bot, chat_type: str = "group") -> Inlin
     return with_ai_products_button([[download_btn], [buy_btn]])
 
 async def build_free_script_keyboard(bot: Bot, chat_type: str = "group") -> InlineKeyboardMarkup:
-    """Builds inline keyboard with direct download button for Free Script (https://t.me/youtubewolfmod/434)"""
+    """Builds inline keyboard with direct download button for Free Script (https://t.me/youtubewolfmod/604)"""
     download_btn = InlineKeyboardButton(
         text="Download Free Script",
         url=config.FREE_SCRIPT_URL,
@@ -340,14 +340,14 @@ async def on_captcha_callback(callback: CallbackQuery, bot: Bot):
 
     # 1. Verify if the clicking user is the user being challenged
     if callback.from_user.id != target_user_id:
-        await callback.answer("⚠️ This verification is not for you!", show_alert=True)
+        await callback.answer("⚠️ This verification is not for you! / Xác minh này không dành cho bạn!", show_alert=True)
         return
 
     chat_id = callback.message.chat.id
 
     # 2. If wrong answer, alert the user and let them retry
     if selected_ans != correct_ans:
-        await callback.answer("❌ Incorrect answer! Please try again.", show_alert=True)
+        await callback.answer("❌ Incorrect answer! Please try again. / Kết quả chưa đúng! Vui lòng thử lại.", show_alert=True)
         return
 
     # 3. Correct answer! Unrestrict member
@@ -367,7 +367,7 @@ async def on_captcha_callback(callback: CallbackQuery, bot: Bot):
     _pending_captchas.pop((chat_id, target_user_id), None)
 
     # 5. Answer callback with success alert
-    await callback.answer("✅ Verified successfully! You can now send messages.", show_alert=False)
+    await callback.answer("✅ Verified successfully! You can now send messages. / Xác minh thành công!", show_alert=False)
 
     # 6. Delete the temporary captcha prompt to keep chat clean
     try:

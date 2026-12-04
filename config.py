@@ -53,11 +53,11 @@ LINK4M_TOKEN: str = os.getenv("LINK4M_TOKEN", "")
 # Direct download links for the Dragon City scripts delivered to buyers/free users.
 VIP_SCRIPT_URL: str = os.getenv(
     "VIP_SCRIPT_URL",
-    "https://t.me/youtubewolfmod/477",
+    "https://t.me/youtubewolfmod/604",
 )
 FREE_SCRIPT_URL: str = os.getenv(
     "FREE_SCRIPT_URL",
-    "https://t.me/youtubewolfmod/434",
+    "https://t.me/youtubewolfmod/604",
 )
 PC_TOOL_URL: str = os.getenv(
     "PC_TOOL_URL",
