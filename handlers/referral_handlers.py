@@ -19,7 +19,7 @@ import config
 from database.db import db
 from database.referral import ReferralStore, referral_store
 from utils.auth import is_admin_or_owner
-from utils.emoji_helper import emoji_mgr
+from utils.emoji_helper import _try_send_stripping_bad_emojis, emoji_mgr
 from utils.logger import logger
 
 router = Router(name="referral_handlers")
@@ -105,19 +105,17 @@ async def _is_admin(message: Message, bot: Bot) -> bool:
 
 
 async def _reply_html(message: Message, text: str, **kwargs):
-    """Replies with HTML + VIP custom emojis, stripping <tg-emoji> if Telegram rejects them."""
-    try:
-        return await message.reply(text, parse_mode="HTML", **kwargs)
-    except TelegramBadRequest:
-        return await message.reply(emoji_mgr.strip_tg_emojis(text), parse_mode="HTML", **kwargs)
+    """Replies with HTML + VIP custom emojis, stripping only invalid <tg-emoji> IDs if needed."""
+    return await _try_send_stripping_bad_emojis(
+        message.reply, text, bot=getattr(message, "bot", None), parse_mode="HTML", **kwargs
+    )
 
 
 async def _send_html(bot: Bot, chat_id: int, text: str, **kwargs):
-    """Sends HTML + VIP custom emojis via bot.send_message with clean fallback."""
-    try:
-        return await bot.send_message(chat_id, text, parse_mode="HTML", **kwargs)
-    except TelegramBadRequest:
-        return await bot.send_message(chat_id, emoji_mgr.strip_tg_emojis(text), parse_mode="HTML", **kwargs)
+    """Sends HTML + VIP custom emojis via bot.send_message with selective bad-ID fallback."""
+    async def _sender(t, **kw):
+        return await bot.send_message(chat_id, t, **kw)
+    return await _try_send_stripping_bad_emojis(_sender, text, bot=bot, parse_mode="HTML", **kwargs)
 
 
 # ---------------------------------------------------------------------------------------------------------------------

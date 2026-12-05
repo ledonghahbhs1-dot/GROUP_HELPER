@@ -111,6 +111,7 @@ async def main():
     # 5. Startup Actions
     bot_user = await bot.get_me()
     logger.info("Bot authenticated successfully: @%s (%s)", bot_user.username, bot_user.id)
+    await emoji_mgr.validate_emojis(bot)
     await set_bot_commands(bot)
 
     # Start periodic background cleanup task

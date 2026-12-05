@@ -1,21 +1,113 @@
 import html
 import re
-from typing import Dict, List, Optional
+from typing import Dict, Iterable, List, Optional, Set
 from aiogram.exceptions import TelegramBadRequest
 import config
 from database.db import db
+
+TG_EMOJI_TAG_RE = re.compile(r'<tg-emoji\s+emoji-id=["\']([^"\']+)["\']>(.*?)</tg-emoji>', re.DOTALL)
 
 class EmojiManager:
     """
     Helper to render Telegram Premium Custom Emojis using <tg-emoji emoji-id="ID">Fallback</tg-emoji>
     """
+    CONFIRMED_SAFE_IDS = frozenset({
+        config.VIP_ID,
+        config.STAR_ID,
+        config.WARN_ID,
+        config.TELE_ID,
+    })
+
     def __init__(self):
         self._db_emojis: Dict[str, Dict[str, str]] = {}
+        self._invalid_ids: Set[str] = set()
+        self._validated_ids: Set[str] = set()
 
     async def load_emojis(self):
         """Forces the bot to use hardcoded safe config emojis to prevent DOCUMENT_INVALID bugs"""
         self._db_emojis = {}
+        self._invalid_ids.clear()
+        self._validated_ids.clear()
 
+    async def validate_ids(self, bot, ids: Iterable[str]) -> Set[str]:
+        """
+        Validates custom emoji IDs via Telegram's getCustomEmojiStickers (max 200 per call).
+        Returns the subset of `ids` known to be invalid; never marks IDs invalid on API/network errors.
+        """
+        if bot is None or not hasattr(bot, "get_custom_emoji_stickers"):
+            return set()
+
+        pending: List[str] = []
+        seen: Set[str] = set()
+        for raw_id in ids:
+            eid = str(raw_id or "").strip()
+            if eid.isdigit() and eid not in self._validated_ids and eid not in seen:
+                seen.add(eid)
+                pending.append(eid)
+
+        if not pending:
+            return {str(i).strip() for i in ids if str(i).strip() in self._invalid_ids}
+
+        for idx in range(0, len(pending), 200):
+            chunk = pending[idx:idx + 200]
+            try:
+                stickers = await bot.get_custom_emoji_stickers(custom_emoji_ids=chunk)
+            except Exception as e:
+                logger.warning("Could not validate custom emoji IDs via Telegram API: %s", e)
+                continue
+
+            returned_ids = {
+                str(getattr(s, "custom_emoji_id", "") or "").strip()
+                for s in (stickers or [])
+                if getattr(s, "custom_emoji_id", None)
+            }
+            for eid in chunk:
+                self._validated_ids.add(eid)
+                if eid not in returned_ids:
+                    self._invalid_ids.add(eid)
+                    logger.warning("Custom emoji ID %s rejected by getCustomEmojiStickers — using fallback", eid)
+
+        return {str(i).strip() for i in ids if str(i).strip() in self._invalid_ids}
+
+    async def validate_emojis(self, bot) -> Set[str]:
+        """Pre-validates all configured DEFAULT_EMOJIS IDs against Telegram at startup."""
+        all_ids = [
+            entry.get("id", "").strip()
+            for entry in config.DEFAULT_EMOJIS.values()
+            if entry.get("id", "").strip().isdigit()
+        ]
+        return await self.validate_ids(bot, all_ids)
+
+    @staticmethod
+    def extract_tg_emoji_ids(text: str) -> List[str]:
+        """Returns unique custom emoji IDs present in `text` preserving first-seen order."""
+        seen: Set[str] = set()
+        ordered: List[str] = []
+        for eid, _ in TG_EMOJI_TAG_RE.findall(text):
+            if eid not in seen:
+                seen.add(eid)
+                ordered.append(eid)
+        return ordered
+
+    @staticmethod
+    def strip_tg_emoji_ids(text: str, bad_ids: Iterable[str]) -> str:
+        """Strips only <tg-emoji> tags whose emoji-id is in `bad_ids`, preserving all other custom emojis."""
+        bad_set = {str(i).strip() for i in bad_ids if str(i).strip()}
+        if not bad_set:
+            return text
+        return TG_EMOJI_TAG_RE.sub(
+            lambda m: m.group(2) if m.group(1) in bad_set else m.group(0),
+            text,
+        )
+
+    @staticmethod
+    def keep_only_tg_emoji_ids(text: str, allowed_ids: Iterable[str]) -> str:
+        """Strips <tg-emoji> tags whose emoji-id is NOT in `allowed_ids`."""
+        allowed_set = {str(i).strip() for i in allowed_ids if str(i).strip()}
+        return TG_EMOJI_TAG_RE.sub(
+            lambda m: m.group(0) if m.group(1) in allowed_set else m.group(2),
+            text,
+        )
 
     def get(self, key: str, fallback_override: Optional[str] = None) -> str:
         """
@@ -37,7 +129,7 @@ class EmojiManager:
             if not fallback:
                 fallback = config.DEFAULT_EMOJIS[key_lower].get("fallback", "")
 
-        if emoji_id and emoji_id.isdigit():
+        if emoji_id and emoji_id.isdigit() and emoji_id not in self._invalid_ids:
             return f'<tg-emoji emoji-id="{emoji_id}">{fallback}</tg-emoji>'
 
         # No valid custom emoji ID — return the Unicode fallback character so
@@ -309,15 +401,59 @@ from utils.logger import logger
 
 emoji_mgr = EmojiManager()
 
-async def _try_send_stripping_bad_emojis(send_fn, text: str, **kwargs):
+async def _try_send_stripping_bad_emojis(send_fn, text: str, bot=None, **kwargs):
     """
-    Attempts to send `text`. If Telegram rejects it (e.g. DOCUMENT_INVALID, bad entities, boost required),
-    falls back cleanly to stripped standard emojis, and then plain text.
+    Attempts to send `text`. If Telegram rejects custom emojis (e.g. DOCUMENT_INVALID),
+    selectively strips only the bad <tg-emoji> IDs so working animated icons stay animated,
+    before falling back to plain HTML and raw text.
     """
     try:
         return await send_fn(text, **kwargs)
     except TelegramBadRequest as e:
-        logger.warning("TelegramBadRequest sending formatted text (%s) — falling back to plain HTML", e)
+        unique_ids = emoji_mgr.extract_tg_emoji_ids(text)
+        logger.warning(
+            "TelegramBadRequest sending formatted text (%s) [len=%d, unique_tg_emojis=%d]",
+            e, len(text), len(unique_ids),
+        )
+
+        # 1. Ask Telegram in a single API call which custom emoji IDs are invalid.
+        if bot is not None and unique_ids:
+            bad_ids = await emoji_mgr.validate_ids(bot, unique_ids)
+            if bad_ids:
+                cleaned = emoji_mgr.strip_tg_emoji_ids(text, bad_ids)
+                try:
+                    return await send_fn(cleaned, **kwargs)
+                except TelegramBadRequest as e_clean:
+                    logger.warning("Retry after removing invalid IDs %s still failed: %s", sorted(bad_ids), e_clean)
+                    text = cleaned
+                    unique_ids = emoji_mgr.extract_tg_emoji_ids(text)
+
+        # 2. If multiple custom emoji IDs remain, keep working halves or confirmed-safe IDs
+        # (never risking duplicate messages because we return immediately on first success).
+        if len(unique_ids) > 1:
+            mid = len(unique_ids) // 2
+            for keep_group, drop_group in (
+                (unique_ids[:mid], unique_ids[mid:]),
+                (unique_ids[mid:], unique_ids[:mid]),
+            ):
+                candidate = emoji_mgr.strip_tg_emoji_ids(text, drop_group)
+                try:
+                    res = await send_fn(candidate, **kwargs)
+                    if len(drop_group) == 1:
+                        emoji_mgr._invalid_ids.add(drop_group[0])
+                    logger.info("Sent message keeping %d working custom emoji IDs (dropped %d)", len(keep_group), len(drop_group))
+                    return res
+                except TelegramBadRequest:
+                    continue
+
+            safe_candidate = emoji_mgr.keep_only_tg_emoji_ids(text, emoji_mgr.CONFIRMED_SAFE_IDS)
+            if safe_candidate != text and emoji_mgr.extract_tg_emoji_ids(safe_candidate):
+                try:
+                    return await send_fn(safe_candidate, **kwargs)
+                except TelegramBadRequest:
+                    pass
+
+        # 3. Strip remaining <tg-emoji> tags down to standard Unicode emojis (preserving HTML tags).
         plain_text = emoji_mgr.strip_tg_emojis(text)
         try:
             return await send_fn(plain_text, **kwargs)
@@ -334,14 +470,11 @@ async def _try_send_stripping_bad_emojis(send_fn, text: str, **kwargs):
 async def safe_answer(message, text: str, delay_sec: int = 0, **kwargs):
     """Helper to reply to a message safely handling tg-emoji tags with auto-retry and auto-delete"""
     msg = None
+    bot = getattr(message, "bot", None)
     try:
-        msg = await _try_send_stripping_bad_emojis(message.answer, text, **kwargs)
+        msg = await _try_send_stripping_bad_emojis(message.answer, text, bot=bot, **kwargs)
     except Exception as e:
         logger.error(f"Error in safe_answer: {e}")
-        try:
-            msg = await message.answer(emoji_mgr.strip_tg_emojis(text), parse_mode="HTML", **kwargs)
-        except Exception:
-            pass
 
     if msg and delay_sec > 0:
         import asyncio
@@ -351,14 +484,11 @@ async def safe_answer(message, text: str, delay_sec: int = 0, **kwargs):
 async def safe_reply(message, text: str, delay_sec: int = 0, **kwargs):
     """Helper to reply directly to a message safely handling tg-emoji tags with auto-retry and auto-delete"""
     msg = None
+    bot = getattr(message, "bot", None)
     try:
-        msg = await _try_send_stripping_bad_emojis(message.reply, text, **kwargs)
+        msg = await _try_send_stripping_bad_emojis(message.reply, text, bot=bot, **kwargs)
     except Exception as e:
         logger.error(f"Error in safe_reply: {e}")
-        try:
-            msg = await message.reply(emoji_mgr.strip_tg_emojis(text), parse_mode="HTML", **kwargs)
-        except Exception:
-            pass
 
     if msg and delay_sec > 0:
         import asyncio
@@ -370,31 +500,10 @@ async def safe_send_message(bot, chat_id: int, text: str, delay_sec: int = 0, **
     msg = None
     try:
         async def _sender(t, **kw):
-            return await bot.send_message(chat_id=chat_id, text=t, **kw)
-        msg = await _try_send_stripping_bad_emojis(_sender, text, **kwargs)
+            return await bot.send_message(chat_id, t, **kw)
+        msg = await _try_send_stripping_bad_emojis(_sender, text, bot=bot, **kwargs)
     except Exception as e:
         logger.error(f"Error in safe_send_message: {e}")
-        try:
-            msg = await bot.send_message(chat_id=chat_id, text=emoji_mgr.strip_tg_emojis(text), parse_mode="HTML", **kwargs)
-        except Exception:
-            pass
-
-    if msg and delay_sec > 0:
-        import asyncio
-        asyncio.create_task(_delayed_delete(msg, delay_sec))
-    return msg
-
-async def safe_reply(message, text: str, delay_sec: int = 0, **kwargs):
-    """Helper to reply directly to a message safely handling tg-emoji tags with auto-retry and auto-delete"""
-    msg = None
-    try:
-        msg = await _try_send_stripping_bad_emojis(message.reply, text, **kwargs)
-    except Exception as e:
-        logger.error(f"Error in safe_reply: {e}")
-        try:
-            msg = await message.reply(emoji_mgr.strip_tg_emojis(text), parse_mode="HTML", **kwargs)
-        except Exception:
-            pass
 
     if msg and delay_sec > 0:
         import asyncio
