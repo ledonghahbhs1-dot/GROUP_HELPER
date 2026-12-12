@@ -3,6 +3,7 @@
 Uses the same SQLite file as `database.db.db`. Everything is plain SQL on epoch-second timestamps so it is easy to test
 with a temporary database. Nothing here ever grants a reward: it only counts, and records which milestones were announced.
 """
+import asyncio
 import time
 from typing import Any, Dict, List, Optional
 
@@ -64,6 +65,10 @@ class ReferralStore:
     def __init__(self, database=main_db, clock=time.time):
         self._database = database
         self._clock = clock
+        # Own shared connection (same file as `database`, kept open across calls
+        # for the same reason as Database._get_db — see database/db.py).
+        self._conn: Optional[aiosqlite.Connection] = None
+        self._lock = asyncio.Lock()
 
     @property
     def path(self) -> str:
@@ -72,22 +77,40 @@ class ReferralStore:
     def now(self) -> int:
         return int(self._clock())
 
+    async def _get_conn(self) -> aiosqlite.Connection:
+        """Lazily opens the shared connection. Only ever called while holding self._lock."""
+        if self._conn is None:
+            conn = await aiosqlite.connect(self.path)
+            await conn.execute("PRAGMA journal_mode=WAL")
+            await conn.execute("PRAGMA busy_timeout=5000")
+            conn.row_factory = aiosqlite.Row
+            self._conn = conn
+        return self._conn
+
+    async def close(self):
+        if self._conn is not None:
+            await self._conn.close()
+            self._conn = None
+
     async def ensure_schema(self) -> None:
-        async with aiosqlite.connect(self.path) as conn:
+        async with self._lock:
+            conn = await self._get_conn()
             for statement in _SCHEMA:
                 await conn.execute(statement)
             await conn.commit()
 
     # ------------------------------------------------------------------ links
     async def get_link(self, chat_id: int, user_id: int) -> Optional[Dict[str, Any]]:
-        async with aiosqlite.connect(self.path) as conn:
+        async with self._lock:
+            conn = await self._get_conn()
             conn.row_factory = aiosqlite.Row
             cur = await conn.execute("SELECT * FROM referral_links WHERE chat_id=? AND user_id=?", (chat_id, user_id))
             row = await cur.fetchone()
             return dict(row) if row else None
 
     async def save_link(self, chat_id: int, user_id: int, invite_link: str, name: str) -> None:
-        async with aiosqlite.connect(self.path) as conn:
+        async with self._lock:
+            conn = await self._get_conn()
             await conn.execute(
                 "INSERT INTO referral_links (chat_id, user_id, invite_link, name, created_at) VALUES (?,?,?,?,?) "
                 "ON CONFLICT(chat_id, user_id) DO UPDATE SET invite_link=excluded.invite_link, name=excluded.name",
@@ -100,7 +123,8 @@ class ReferralStore:
         or invited themself."""
         if member_id == referrer_id:
             return False
-        async with aiosqlite.connect(self.path) as conn:
+        async with self._lock:
+            conn = await self._get_conn()
             cur = await conn.execute(
                 "INSERT OR IGNORE INTO referral_joins (chat_id, member_id, referrer_id, joined_at, status) VALUES (?,?,?,?, 'pending')",
                 (chat_id, member_id, referrer_id, self.now()))
@@ -108,14 +132,16 @@ class ReferralStore:
             return cur.rowcount == 1
 
     async def get_join(self, chat_id: int, member_id: int) -> Optional[Dict[str, Any]]:
-        async with aiosqlite.connect(self.path) as conn:
+        async with self._lock:
+            conn = await self._get_conn()
             conn.row_factory = aiosqlite.Row
             cur = await conn.execute("SELECT * FROM referral_joins WHERE chat_id=? AND member_id=?", (chat_id, member_id))
             row = await cur.fetchone()
             return dict(row) if row else None
 
     async def due_pending(self, older_than_sec: int, limit: int = 100) -> List[Dict[str, Any]]:
-        async with aiosqlite.connect(self.path) as conn:
+        async with self._lock:
+            conn = await self._get_conn()
             conn.row_factory = aiosqlite.Row
             cur = await conn.execute(
                 "SELECT * FROM referral_joins WHERE status='pending' AND joined_at <= ? ORDER BY joined_at LIMIT ?",
@@ -125,7 +151,8 @@ class ReferralStore:
     async def confirm_join(self, chat_id: int, member_id: int) -> Optional[int]:
         """pending -> confirmed and +1 for the referrer, atomically. Returns the referrer's new count, or None if the row
         was not pending (so a repeated call can never double count)."""
-        async with aiosqlite.connect(self.path) as conn:
+        async with self._lock:
+            conn = await self._get_conn()
             await conn.execute("BEGIN IMMEDIATE")
             cur = await conn.execute(
                 "UPDATE referral_joins SET status='confirmed', resolved_at=? WHERE chat_id=? AND member_id=? AND status='pending'",
@@ -147,7 +174,8 @@ class ReferralStore:
     async def revoke_join(self, chat_id: int, member_id: int) -> bool:
         """pending -> revoked (left/kicked/banned before the confirm window). A confirmed join that is revoked later also
         takes the point back (never below 0)."""
-        async with aiosqlite.connect(self.path) as conn:
+        async with self._lock:
+            conn = await self._get_conn()
             await conn.execute("BEGIN IMMEDIATE")
             cur = await conn.execute("SELECT referrer_id, status FROM referral_joins WHERE chat_id=? AND member_id=?", (chat_id, member_id))
             row = await cur.fetchone()
@@ -166,7 +194,8 @@ class ReferralStore:
 
     # ----------------------------------------------------------------- counts
     async def get_counts(self, chat_id: int, referrer_id: int) -> Dict[str, int]:
-        async with aiosqlite.connect(self.path) as conn:
+        async with self._lock:
+            conn = await self._get_conn()
             cur = await conn.execute("SELECT count FROM referral_counts WHERE chat_id=? AND referrer_id=?", (chat_id, referrer_id))
             row = await cur.fetchone()
             cur = await conn.execute(
@@ -176,7 +205,8 @@ class ReferralStore:
 
     async def claim_milestone(self, chat_id: int, referrer_id: int, milestone: int) -> bool:
         """True exactly once per (chat, referrer, milestone): the caller that gets True announces it."""
-        async with aiosqlite.connect(self.path) as conn:
+        async with self._lock:
+            conn = await self._get_conn()
             cur = await conn.execute(
                 "INSERT OR IGNORE INTO referral_milestones_notified (chat_id, referrer_id, milestone, notified_at) VALUES (?,?,?,?)",
                 (chat_id, referrer_id, milestone, self.now()))
@@ -186,7 +216,8 @@ class ReferralStore:
     # ----------------------------------------------------------------- events
     async def add_event(self, chat_id: int, text: str, created_by: int, message_id: Optional[int], pinned: bool,
                         ends_at: Optional[int]) -> int:
-        async with aiosqlite.connect(self.path) as conn:
+        async with self._lock:
+            conn = await self._get_conn()
             cur = await conn.execute(
                 "INSERT INTO group_events (chat_id, text, message_id, pinned, created_by, created_at, ends_at) VALUES (?,?,?,?,?,?,?)",
                 (chat_id, text, message_id, 1 if pinned else 0, created_by, self.now(), ends_at))
@@ -194,7 +225,8 @@ class ReferralStore:
             return cur.lastrowid
 
     async def active_events(self, chat_id: Optional[int] = None) -> List[Dict[str, Any]]:
-        async with aiosqlite.connect(self.path) as conn:
+        async with self._lock:
+            conn = await self._get_conn()
             conn.row_factory = aiosqlite.Row
             if chat_id is None:
                 cur = await conn.execute("SELECT * FROM group_events WHERE status='active' ORDER BY id")
@@ -203,7 +235,8 @@ class ReferralStore:
             return [dict(r) for r in await cur.fetchall()]
 
     async def get_event(self, chat_id: int, event_id: int) -> Optional[Dict[str, Any]]:
-        async with aiosqlite.connect(self.path) as conn:
+        async with self._lock:
+            conn = await self._get_conn()
             conn.row_factory = aiosqlite.Row
             cur = await conn.execute("SELECT * FROM group_events WHERE id=? AND chat_id=?", (event_id, chat_id))
             row = await cur.fetchone()
@@ -213,13 +246,15 @@ class ReferralStore:
         """active -> ended|cancelled (once)."""
         if status not in ("ended", "cancelled"):
             raise ValueError(status)
-        async with aiosqlite.connect(self.path) as conn:
+        async with self._lock:
+            conn = await self._get_conn()
             cur = await conn.execute("UPDATE group_events SET status=? WHERE id=? AND status='active'", (status, event_id))
             await conn.commit()
             return cur.rowcount == 1
 
     async def expired_events(self) -> List[Dict[str, Any]]:
-        async with aiosqlite.connect(self.path) as conn:
+        async with self._lock:
+            conn = await self._get_conn()
             conn.row_factory = aiosqlite.Row
             cur = await conn.execute(
                 "SELECT * FROM group_events WHERE status='active' AND ends_at IS NOT NULL AND ends_at <= ?", (self.now(),))

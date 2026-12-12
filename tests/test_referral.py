@@ -74,6 +74,9 @@ class StoreCase(unittest.IsolatedAsyncioTestCase):
         self.clock = Clock()
         self.store = ReferralStore(database=SimpleNamespace(db_path=str(Path(self.dir.name) / "t.db")), clock=self.clock)
         await self.store.ensure_schema()
+        # The store now keeps one shared connection open (instead of one per call);
+        # it must be closed before self.dir.cleanup() can delete the temp db on Windows.
+        self.addCleanup(self.store.close)
         for target in (patch.object(rh, "referral_store", self.store),
                        patch.object(rh, "_display_name", AsyncMock(return_value="Nguyen")),
                        patch.object(rh.config, "REFERRAL_CONFIRM_MINUTES", 10),
@@ -339,6 +342,7 @@ class EventTests(StoreCase):
         self.assertNotIn("Other chat", text)
         empty_store = ReferralStore(database=SimpleNamespace(db_path=str(Path(self.dir.name) / "e.db")))
         await empty_store.ensure_schema()
+        self.addCleanup(empty_store.close)
         empty = message(REFERRER)
         with patch.object(rh, "referral_store", empty_store):
             await rh.cmd_event_list(empty)

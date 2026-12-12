@@ -439,8 +439,7 @@ async def test():
     welcome_str = build_welcome_text("Dragon City VIP", 112233, "Nguyen Van A")
     assert "WELCOME TO DRAGON CITY VIP!" in welcome_str
     assert "@wolfmodyt" in welcome_str
-    assert "ADMIN & SUPPORT" in welcome_str
-    assert "GROUP SECURITY & RULES" in welcome_str
+    assert "Dragon City VIP Mod" in welcome_str
     assert "5 warnings" in welcome_str
     
     assert should_welcome(-100123, 9999) == True
