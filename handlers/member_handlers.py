@@ -16,18 +16,6 @@ import config
 
 router = Router(name="member_handlers")
 
-# The 8 major VIP feature categories (matches get_features_info_text() section headers)
-VIP_FEATURE_CATEGORIES = [
-    ("🗡️", "Battle Mods"),
-    ("🐉", "Dragon Mods"),
-    ("🌳", "Tree of Life Mods"),
-    ("🔱", "Skill Hacks"),
-    ("⏱️", "Time & Speed"),
-    ("🎪", "Event Mods"),
-    ("🏝️", "Island & Buildings"),
-    ("📦", "Extra Tools & Protection"),
-]
-
 # Prevent duplicate welcome messages for same user within 30s
 _welcomed_users = {}
 
@@ -78,33 +66,15 @@ def should_welcome(chat_id: int, user_id: int) -> bool:
     return True
 
 def build_welcome_text(chat_title: str, user_id: int, user_name: str) -> str:
-    """Build English VIP welcome message with Admin info and Group rules using VIP custom emojis"""
+    """Build a SHORT English VIP welcome message: greeting, one-line mod intro, one-line rules."""
     user_mention = f"<a href='tg://user?id={user_id}'>{html.escape(user_name)}</a>"
     group_name = html.escape(chat_title or "OUR GROUP")
     text = (
-        f"{emoji_mgr.welcome} <b>WELCOME TO {group_name.upper()}!</b> {emoji_mgr.welcome}\n\n"
-        f"{emoji_mgr.star} <b>Welcome member:</b> {user_mention}\n"
-        f"{emoji_mgr.uid} <code>{user_id}</code>\n\n"
-        f"━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-        f"{emoji_mgr.shield} <b>ADMIN & SUPPORT CONTACT:</b>\n"
-        f"• {emoji_mgr.tele_logo} <b>Owner / Master Admin:</b> @wolfmodyt {emoji_mgr.tele_logo}\n"
-        f"• {emoji_mgr.star} <b>Payment Methods (VIP Key):</b> Type <code>pay</code> in chat or DM {emoji_mgr.vip} :@wolfmodyt\n"
-        f"• {emoji_mgr.star} <b>Dragon City Tool & Script:</b> Type <code>tool</code> or <code>script</code>\n\n"
-        f"━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-        f"{emoji_mgr.fire} <b>DRAGON CITY VIP FEATURES (V11.2 CLOUD)</b> {emoji_mgr.fire}\n"
-        f"━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-        # Buttons below keep each category's own plain emoji (Telegram buttons
-        # can't render animated <tg-emoji>); the message body uses the
-        # animated check icon uniformly per the user's request.
-        + "".join(f"{emoji_mgr.check} {name}\n" for _icon, name in VIP_FEATURE_CATEGORIES)
-        + f"\n{emoji_mgr.star} <i>Tap a category below to unlock it with VIP!</i>\n\n"
-        f"{emoji_mgr.warn} <b>GROUP SECURITY & RULES:</b>\n"
-        f"• {emoji_mgr.prohibited} No spamming or excessive flood messages\n"
-        f"• {emoji_mgr.prohibited} No unauthorized links / Telegram invite links\n"
-        f"• {emoji_mgr.prohibited} No forwarded messages from bots / inline bots\n"
-        f"• {emoji_mgr.warn} <i>Violators will receive warnings (5 warnings = PERMANENT BAN).</i>\n"
-        f"━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-        f"{emoji_mgr.diamond} <i>Wishing you a wonderful experience!</i>"
+        f"{emoji_mgr.welcome} <b>WELCOME TO {group_name.upper()}!</b> {emoji_mgr.welcome}\n"
+        f"{emoji_mgr.star} {user_mention} <code>{user_id}</code>\n\n"
+        f"{emoji_mgr.fire} <b>Dragon City VIP Mod:</b> Auto-Battle, Auto Collect, God Mode, One-Hit & more.\n"
+        f"{emoji_mgr.choose} <code>/price</code> plans · <code>/pay</code> payment · <code>/script</code> download · Admin {emoji_mgr.tele_logo} @wolfmodyt\n\n"
+        f"{emoji_mgr.warn} <i>No spam / outside links / foreign bots — 5 warnings = permanent ban.</i>"
     )
     return emoji_mgr.format_msg(text)
 
@@ -182,21 +152,8 @@ async def build_all_scripts_keyboard(bot: Bot, chat_type: str = "group") -> Inli
     return with_ai_products_button([[vip_btn, pc_btn], [free_btn], [buy_btn]])
 
 async def build_welcome_keyboard(bot: Bot) -> InlineKeyboardMarkup:
-    """One button per VIP feature category + BUY VIP NOW button -> All redirect to DM @wolfmodyt"""
-    rows = []
-    row = []
-    for _icon, name in VIP_FEATURE_CATEGORIES:
-        row.append(InlineKeyboardButton(text=name, url=ADMIN_DM_URL, icon_custom_emoji_id=config.CHOOSE_ID))
-        if len(row) == 2:
-            rows.append(row)
-            row = []
-    if row:
-        rows.append(row)
-    rows.append([InlineKeyboardButton(
-        text="BUY VIP NOW", url=ADMIN_DM_URL,
-        icon_custom_emoji_id=config.BUYVIP_BUTTON_ICON_ID,
-    )])
-    return with_ai_products_button(rows)
+    """Short welcome keyboard: download VIP script + BUY VIP NOW (same as build_vip_script_keyboard)."""
+    return await build_vip_script_keyboard(bot)
 
 
 async def handle_welcome_for_user(bot: Bot, chat_id: int, chat_title: str, user):
