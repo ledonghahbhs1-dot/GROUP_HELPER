@@ -50,10 +50,15 @@ WOLFMOD_API_BASE_URL: str = os.getenv("WOLFMOD_API_BASE_URL", "https://www.wolfm
 # out the deep link directly (no ad gate).
 LINK4M_TOKEN: str = os.getenv("LINK4M_TOKEN", "")
 
-# Groq API key (https://console.groq.com/keys) - powers the multilingual AI
+# Groq API key(s) (https://console.groq.com/keys) - power the multilingual AI
 # fallback for questions none of the keyword filters above can answer. If
-# unset, the AI fallback is silently disabled (bot behaves as before).
-GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "")
+# none are set, the AI fallback is silently disabled (bot behaves as before).
+# Put several keys (from the same or different Groq accounts) in GROQ_API_KEYS,
+# comma-separated, to auto-rotate to the next one once a key hits its daily
+# free-tier limit. GROQ_API_KEY (singular) still works alone for one key.
+GROQ_API_KEYS: List[str] = [
+    k.strip() for k in os.getenv("GROQ_API_KEYS", "").split(",") if k.strip()
+] or ([os.getenv("GROQ_API_KEY", "").strip()] if os.getenv("GROQ_API_KEY", "").strip() else [])
 GROQ_MODEL: str = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
 
 # Direct download links for the Dragon City scripts delivered to buyers/free users.

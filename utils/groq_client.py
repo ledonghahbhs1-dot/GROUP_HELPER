@@ -17,11 +17,22 @@ from utils.logger import logger
 GROQ_API_URL = "https://api.groq.com/openai/v1/chat/completions"
 
 SYSTEM_PROMPT = (
-    "You are the WolfMod Dragon City support assistant for the Telegram "
-    "community (bot: GROUP_HELPER). You help with the WolfMod Dragon City "
-    "script/tool: features, how things work, troubleshooting ideas, and "
-    "general Dragon City game questions.\n\n"
+    "You are the WolfMod support assistant for this Telegram community (bot: "
+    "GROUP_HELPER). This group is about the WolfMod Dragon City script/tool: "
+    "features, how things work, troubleshooting, and general Dragon City "
+    "game questions. WolfMod also sells mods/tools for other games (Monster "
+    "Legends, Shadow Fight 4 and more) at https://www.wolfmod.xyz/games - "
+    "never say WolfMod only supports Dragon City.\n\n"
     "Rules:\n"
+    "- When your answer is specific to Dragon City (prices, the free key, "
+    "arena/orb/recall/habitat features, script setup, etc.), make clear it's "
+    "about Dragon City specifically - do not imply the same applies to "
+    "WolfMod's other games.\n"
+    "- If asked about a different game (Monster Legends, Shadow Fight 4, "
+    "etc.), say WolfMod does offer it and point to "
+    "https://www.wolfmod.xyz/games for details; do not guess that game's "
+    "prices, features or setup steps, since this bot's canned info here is "
+    "Dragon City only.\n"
     "- Reply in the user's own language first. Give the useful answer "
     "first, normally in 2-5 short sentences or steps - this is a chat app, "
     "not an essay. Ask one focused question only if a needed detail is "
@@ -64,20 +75,25 @@ def is_on_cooldown(user_id: int) -> bool:
     return False
 
 
-async def ask_groq(question: str, user_id: int = 0) -> Optional[str]:
-    """
-    Sends `question` to Groq's chat-completions endpoint.
-    Returns the assistant's reply text, or None if unconfigured/failed
-    (callers should silently skip the AI fallback in that case).
-    """
-    api_key = config.GROQ_API_KEY
-    if not api_key:
-        return None
+# Keys that just reported "out of quota" are rested for a while before being
+# retried, so every request doesn't re-try an exhausted key first. Keyed by
+# the key string itself; TTL roughly matches Groq's daily free-tier reset.
+_EXHAUSTED_COOLDOWN_SECONDS = 6 * 60 * 60
+_exhausted_keys: "TTLCache[str, float]" = TTLCache(maxsize=50, ttl=_EXHAUSTED_COOLDOWN_SECONDS)
 
-    question = (question or "").strip()
-    if not question:
-        return None
 
+def _ordered_keys() -> list[str]:
+    """All configured keys, exhausted ones moved to the end (still tried as a last resort)."""
+    keys = config.GROQ_API_KEYS
+    return sorted(keys, key=lambda k: k in _exhausted_keys)
+
+
+async def _call_groq(api_key: str, question: str) -> tuple[Optional[str], bool]:
+    """
+    Returns (reply_text_or_None, exhausted). `exhausted` tells the caller
+    whether this key looks out of quota and should be rested + retried with
+    the next key, vs. a hard failure that's not worth retrying.
+    """
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json",
@@ -97,20 +113,56 @@ async def ask_groq(question: str, user_id: int = 0) -> Optional[str]:
             async with session.post(
                 GROQ_API_URL, json=payload, timeout=aiohttp.ClientTimeout(total=12)
             ) as response:
+                if response.status == 429:
+                    body = await response.text()
+                    logger.warning("Groq key ...%s hit its rate/quota limit: %s", api_key[-6:], body[:200])
+                    return None, True
+                if response.status in (401, 403):
+                    body = await response.text()
+                    logger.error("Groq key ...%s rejected (invalid/revoked?): %s", api_key[-6:], body[:200])
+                    return None, True
                 if response.status != 200:
                     body = await response.text()
                     logger.warning("Groq API returned %s: %s", response.status, body[:300])
-                    return None
+                    return None, False
                 data = await response.json()
                 choices = data.get("choices") or []
                 if not choices:
-                    return None
+                    return None, False
                 reply = (choices[0].get("message", {}) or {}).get("content", "")
-                reply = (reply or "").strip()
-                return reply or None
+                return (reply or "").strip() or None, False
     except Exception as e:
-        logger.warning("Groq API request failed for user %s: %s", user_id, e)
+        logger.warning("Groq API request failed (key ...%s): %s", api_key[-6:], e)
+        return None, False
+
+
+async def ask_groq(question: str, user_id: int = 0) -> Optional[str]:
+    """
+    Sends `question` to Groq's chat-completions endpoint, trying each
+    configured key in turn (least-recently-exhausted first) until one
+    answers. Returns None if unconfigured or every key failed/is exhausted
+    (callers should silently skip the AI fallback in that case).
+    """
+    question = (question or "").strip()
+    if not question:
         return None
+
+    keys = _ordered_keys()
+    if not keys:
+        return None
+
+    for api_key in keys:
+        reply, exhausted = await _call_groq(api_key, question)
+        if reply:
+            return reply
+        if exhausted:
+            _exhausted_keys[api_key] = time.monotonic()
+            continue
+        # Non-quota failure (network, bad response, etc.) - not worth hammering
+        # every remaining key for this single request.
+        return None
+
+    return None
 
 
 def looks_like_a_question(text: str) -> bool:
