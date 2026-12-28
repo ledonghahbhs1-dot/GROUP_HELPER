@@ -5,52 +5,63 @@ from utils.text_cleaner import normalize_text_for_filter
 # 100+ Scam/Fraud Related Keywords (Multiple Languages: English, Vietnamese, Spanish, Portuguese, Chinese, Russian, French, etc.)
 SCAM_KEYWORDS_RAW = [
     # ===== ENGLISH (30+ keywords) =====
-    "scam", "scammer", "scamming", "fraud", "fraudster", "con", "con artist", "phishing", "phish",
-    "stealing", "steal", "money laundering", "ponzi", "pyramid scheme", "fake",
+    # Removed as too generic / common in normal chat: "fake" (fake news etc.),
+    # "con" (collides with Spanish/Portuguese "con" = "with"), "scheme" (e.g.
+    # "control scheme" in a game-mod bot), "hacker" (this bot's own customers
+    # describe their tools that way).
+    "scam", "scammer", "scamming", "fraud", "fraudster", "con artist", "phishing", "phish",
+    "stealing", "steal", "money laundering", "ponzi", "pyramid scheme",
     "counterfeit", "bogus", "trick", "deceive", "deception", "misleading",
     "cheating", "cheat", "hustle", "ripoff", "rip off", "ripoff artist",
-    "blackmail", "extortion", "embezzlement", "swindle", "scheme", "spam", "spammer", "spamming", "spamer",
+    "blackmail", "extortion", "embezzlement", "swindle", "spam", "spammer", "spamming", "spamer",
 
     # ===== VIETNAMESE (30+ keywords) =====
+    # Removed: "độc quyền"/"độc lập" (monopoly/independent - unrelated),
+    # "công cộng" (public - unrelated), "bán thân" (unrelated), "lạm dụng"
+    # (too broad), "tội danh" (legal jargon, too broad), "hacker" (see above).
     "lừa", "lừa đảo", "lừa danh", "lừa tiền", "lừa dối", "scam", "scammer", "spam", "spamer",
     "gian lận", "gian dối", "chiếm đoạt", "chiếm doat", "đánh cắp", "danh cap",
-    "khống chế tài khoản", "hacker", "giả mạo", "gia mao", "mạo danh", "mao danh",
+    "khống chế tài khoản", "giả mạo", "gia mao", "mạo danh", "mao danh",
     "ăn cơm nhà không trả tiền", "khũ khu", "khư khư", "chơi xấu", "chơi khăm",
-    "lũng đoạn", "lung doan", "độc quyền", "độc lập", "thao túng", "thao tung",
-    "tham nhũng", "tham nhung", "rửa tiền", "rua tien", "bán thân", "ban than",
-    "lạm dụng", "lam dung", "công cộng", "cong cong", "tội danh", "toi danh",
+    "lũng đoạn", "lung doan", "thao túng", "thao tung",
+    "tham nhũng", "tham nhung", "rửa tiền", "rua tien",
     "bùng tiền", "bung tien", "quỵt tiền", "quyt tien", "bóc phốt", "boc phot", "phốt", "phot", "tố cáo", "to cao", "tố scam", "to scam",
 
     # ===== SPANISH (15+ keywords) =====
+    # Removed "falso"/"falsa" (too common as plain "wrong/incorrect").
     "estafa", "estafador", "fraude", "defraudador", "engaño", "engañar",
-    "falsificación", "falso", "falsa", "ladrón", "hurto", "robo",
+    "falsificación", "ladrón", "hurto", "robo",
     "extorsión", "chantaje", "timador", "timar", "suplantación",
 
     # ===== PORTUGUESE (15+ keywords) =====
+    # Removed "duvidoso"/"suspeito" (mild everyday words, not accusations).
     "fraude", "fraudador", "estelionatário", "golpe", "golpista",
     "enganação", "enganar", "falsificação", "falsificado", "roubo",
-    "furto", "extorsão", "chantagem", "saque", "duvidoso", "suspeito",
+    "furto", "extorsão", "chantagem", "saque",
 
     # ===== CHINESE (15+ keywords) =====
     "诈骗", "欺诈", "骗子", "骗人", "假冒", "冒充", "盗用", "盗窃",
-    "抢劫", "勒索", "敲诈", "洗钱", "虚假", "虚伪", "欺骗", "信息盗窃",
+    "抢劫", "勒索", "敲诈", "洗钱", "欺骗", "信息盗窃",
 
     # ===== RUSSIAN (10+ keywords) =====
     "мошенничество", "мошенник", "обман", "обманщик", "подделка",
     "фальшивый", "кража", "воровство", "шантаж", "вымогательство",
 
     # ===== FRENCH (10+ keywords) =====
-    "arnaque", "arnaqueur", "fraude", "escroc", "escroquerie", "faux",
-    "contrefait", "vol", "extorsion", "chantage", "usurpation",
+    # Removed "faux" (everyday "wrong/false") and "vol" (collides with "flight").
+    "arnaque", "arnaqueur", "fraude", "escroc", "escroquerie",
+    "contrefait", "extorsion", "chantage", "usurpation",
 
     # ===== ITALIAN (8+ keywords) =====
-    "truffa", "truffatore", "frode", "falsificazione", "falso", "furto", "estorsione", "ricatto",
+    # Removed "falso" (everyday "wrong/false").
+    "truffa", "truffatore", "frode", "falsificazione", "furto", "estorsione", "ricatto",
 
     # ===== GERMAN (8+ keywords) =====
     "Betrug", "Betrüger", "Betrugsmasche", "Fälschung", "gefälscht", "Raub", "Erpressung", "Diebstahl",
 
     # ===== TURKISH (8+ keywords) =====
-    "dolandırma", "dolandırıcı", "sahtekarlık", "sahte", "hırsızlık", "gasp", "şantaj", "iz kaybı",
+    # Removed "gasp" (collides with the English exclamation "gasp").
+    "dolandırma", "dolandırıcı", "sahtekarlık", "sahte", "hırsızlık", "şantaj", "iz kaybı",
 
     # ===== THAI (5+ keywords) =====
     "ฉ้อโกง", "โกง", "ลวงโลก", "ปลอม", "ปล้น", "อดฮัก",

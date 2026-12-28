@@ -88,7 +88,10 @@ def _ordered_keys() -> list[str]:
     return sorted(keys, key=lambda k: k in _exhausted_keys)
 
 
-async def _call_groq(api_key: str, question: str) -> tuple[Optional[str], bool]:
+async def _call_groq(
+    api_key: str, question: str, system_prompt: str = SYSTEM_PROMPT,
+    max_tokens: int = 700, temperature: float = 0.4,
+) -> tuple[Optional[str], bool]:
     """
     Returns (reply_text_or_None, exhausted). `exhausted` tells the caller
     whether this key looks out of quota and should be rested + retried with
@@ -101,11 +104,11 @@ async def _call_groq(api_key: str, question: str) -> tuple[Optional[str], bool]:
     payload = {
         "model": config.GROQ_MODEL,
         "messages": [
-            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "system", "content": system_prompt},
             {"role": "user", "content": question[:2000]},
         ],
-        "temperature": 0.4,
-        "max_tokens": 700,
+        "temperature": temperature,
+        "max_tokens": max_tokens,
     }
 
     try:
@@ -136,23 +139,14 @@ async def _call_groq(api_key: str, question: str) -> tuple[Optional[str], bool]:
         return None, False
 
 
-async def ask_groq(question: str, user_id: int = 0) -> Optional[str]:
-    """
-    Sends `question` to Groq's chat-completions endpoint, trying each
-    configured key in turn (least-recently-exhausted first) until one
-    answers. Returns None if unconfigured or every key failed/is exhausted
-    (callers should silently skip the AI fallback in that case).
-    """
-    question = (question or "").strip()
-    if not question:
-        return None
-
+async def _try_keys(text: str, system_prompt: str, max_tokens: int, temperature: float) -> Optional[str]:
+    """Shared key-rotation loop: tries each configured key in turn until one answers."""
     keys = _ordered_keys()
     if not keys:
         return None
 
     for api_key in keys:
-        reply, exhausted = await _call_groq(api_key, question)
+        reply, exhausted = await _call_groq(api_key, text, system_prompt, max_tokens, temperature)
         if reply:
             return reply
         if exhausted:
@@ -163,6 +157,60 @@ async def ask_groq(question: str, user_id: int = 0) -> Optional[str]:
         return None
 
     return None
+
+
+async def ask_groq(question: str, user_id: int = 0) -> Optional[str]:
+    """
+    Sends `question` to Groq's chat-completions endpoint, trying each
+    configured key in turn (least-recently-exhausted first) until one
+    answers. Returns None if unconfigured or every key failed/is exhausted
+    (callers should silently skip the AI fallback in that case).
+    """
+    question = (question or "").strip()
+    if not question:
+        return None
+    return await _try_keys(question, SYSTEM_PROMPT, max_tokens=700, temperature=0.4)
+
+
+_TRANSLATE_PROMPT = (
+    "Translate the user's message to English. Reply with ONLY the English "
+    "translation, nothing else - no quotes, no explanation, no labels. "
+    "If the message is already in English, reply with exactly: SAME"
+)
+
+# Quick local check so plainly-English text never burns a Groq call: ASCII
+# only, no Latin/Cyrillic/CJK diacritics, and at least a couple of common
+# English function words.
+def _looks_already_english(text: str) -> bool:
+    try:
+        text.encode("ascii")
+    except UnicodeEncodeError:
+        return False
+    lowered = f" {text.lower()} "
+    hits = sum(1 for w in (" the ", " i ", " you ", " is ", " it ", " my ", " can ", " how ", " what ", " a ") if w in lowered)
+    return hits >= 1 or len(text.split()) <= 1
+
+
+async def translate_to_english(text: str, force: bool = False) -> Optional[str]:
+    """
+    Translates `text` to English via Groq (same rotating key pool as
+    ask_groq) - used as the admin-visibility translator for non-English
+    group messages, since the old unofficial Google Translate endpoint
+    can silently fail (blocked/rate-limited) from a datacenter IP with no
+    error raised. Returns None if the text is already English, empty, or
+    every key failed. Pass force=True (e.g. for an explicit /tr admin
+    command) to skip the cheap "looks already English" shortcut and always
+    ask Groq.
+    """
+    text = (text or "").strip()
+    if not text or len(text) < 2:
+        return None
+    if not force and _looks_already_english(text):
+        return None
+    result = await _try_keys(text, _TRANSLATE_PROMPT, max_tokens=300, temperature=0.0)
+    if not result or result.strip().upper() == "SAME":
+        return None
+    return result.strip()
 
 
 def looks_like_a_question(text: str) -> bool:

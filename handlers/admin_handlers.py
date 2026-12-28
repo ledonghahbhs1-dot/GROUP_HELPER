@@ -21,7 +21,7 @@ from utils.emoji_helper import (
 )
 from utils.auth import is_user_allowed_private, is_admin_or_owner
 from utils.logger import logger
-from utils.translator import translate_to_english
+from utils import groq_client
 import config
 
 router = Router(name="admin_handlers")
@@ -367,11 +367,10 @@ async def cmd_translate(message: Message):
         await safe_answer(message, emoji_mgr.format_msg(help_text), parse_mode="HTML")
         return
 
-    trans_res = await translate_to_english(text_to_translate)
-    if trans_res:
-        src_code, src_name, en_text = trans_res
+    en_text = await groq_client.translate_to_english(text_to_translate, force=True)
+    if en_text:
         reply_text = (
-            f"{emoji_mgr.tool_access} <b>[Translation - {src_name} ➡️ English]:</b>\n"
+            f"{emoji_mgr.tool_access} <b>[Translation ➡️ English]:</b>\n"
             f"<i>\"{html.escape(en_text)}\"</i>"
         )
         await safe_reply(

@@ -50,7 +50,6 @@ from handlers.member_handlers import (
     build_all_scripts_keyboard
 )
 import config
-from utils.translator import translate_to_english
 from utils import groq_client
 
 router = Router(name="message_handlers")
@@ -536,16 +535,15 @@ async def inspect_message(message: Message, bot: Bot):
                     return
         if text and not text.startswith("/"):
             try:
-                trans_res = await translate_to_english(text)
-                if trans_res:
-                    src_code, src_name, en_text = trans_res
+                en_text = await groq_client.translate_to_english(text)
+                if en_text:
                     reply_text = (
-                        f"{emoji_mgr.tool_access} <b>[Translated to English - {src_name}]:</b>\n"
+                        f"{emoji_mgr.tool_access} <b>[Translated to English]:</b>\n"
                         f"<i>\"{html.escape(en_text)}\"</i>"
                     )
                     await safe_reply(message, emoji_mgr.format_msg(reply_text), parse_mode="HTML")
             except Exception as e:
-                logger.debug("Auto-translation failed in chat %s: %s", chat_id, e)
+                logger.warning("Auto-translation failed in chat %s: %s", chat_id, e)
         return
 
     # -------------------------------------------------------------
@@ -567,17 +565,11 @@ async def inspect_message(message: Message, bot: Bot):
             user_name = user.full_name
             user_mention = f"<a href='tg://user?id={user_id}'>{html.escape(user_name)}</a>"
             evidence_text = (
-                f"{emoji_mgr.shield} <b>SECURITY ALERT - EVIDENCE REQUIRED</b> {emoji_mgr.vip}\n\n"
-                f"{emoji_mgr.bell} <b>User:</b> {user_mention} (<code>{user_id}</code>)\n"
-                f"{emoji_mgr.warn} <b>Detected Keyword:</b> <code>{html.escape(matched_keyword)}</code>\n\n"
-                f"━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                f"{emoji_mgr.star} <b>PLEASE PROVIDE EVIDENCE</b>\n\n"
-                f"• If you are reporting scam, spam, or abuse, please reply to this message with <b>screenshots, transaction IDs, links, or proof</b>.\n"
-                f"• Describe what happened in detail so administrators can review.\n\n"
-                f"{emoji_mgr.diamond} <b>If this is a false alarm / normal conversation:</b>\n"
-                f"• Please clarify the context.\n\n"
-                f"━━━━━━━━━━━━━━━━━━━━━━━━━━\n"
-                f"{emoji_mgr.vip} <b>Contact Admin:</b> @wolfmodyt"
+                f"{emoji_mgr.shield} <b>Security Check</b>\n\n"
+                f"{user_mention} (<code>{user_id}</code>) - flagged word: <code>{html.escape(matched_keyword)}</code>\n\n"
+                f"Reporting a scam, spam or abuse? Reply here with screenshots, a transaction ID or other proof.\n"
+                f"Just normal chat? Please clarify.\n\n"
+                f"{emoji_mgr.vip} <b>Admin:</b> @wolfmodyt"
             )
             # DO NOT delete user's message (as requested), reply with English evidence request + VIP icons
             try:
@@ -592,13 +584,10 @@ async def inspect_message(message: Message, bot: Bot):
                     for owner_id in config.OWNER_IDS:
                         if owner_id > 0:
                             admin_text = (
-                                f"{emoji_mgr.warn} <b>SCAM DETECTION REPORT</b> {emoji_mgr.warn}\n\n"
-                                f"{emoji_mgr.shield} <b>Chat ID:</b> <code>{chat_id}</code>\n"
-                                f"{emoji_mgr.shield} <b>User ID:</b> <code>{user_id}</code>\n"
-                                f"{emoji_mgr.shield} <b>Username:</b> @{user.username or 'N/A'}\n"
-                                f"{emoji_mgr.shield} <b>Name:</b> {html.escape(user_name)}\n"
-                                f"{emoji_mgr.shield} <b>Matched Keyword:</b> <code>{html.escape(matched_keyword)}</code>\n"
-                                f"{emoji_mgr.error} <b>Message Preview:</b> <code>{html.escape(text[:300])}</code>"
+                                f"{emoji_mgr.warn} <b>Scam Detection Report</b>\n\n"
+                                f"Chat <code>{chat_id}</code> - User <code>{user_id}</code> (@{user.username or 'N/A'}, {html.escape(user_name)})\n"
+                                f"Keyword: <code>{html.escape(matched_keyword)}</code>\n"
+                                f"Message: <code>{html.escape(text[:300])}</code>"
                             )
                             await safe_send_message(bot, owner_id, emoji_mgr.format_msg(admin_text), parse_mode="HTML")
                             logger.info(f"Scam report sent to admin {owner_id}")
@@ -708,20 +697,16 @@ async def inspect_message(message: Message, bot: Bot):
             await db.reset_warns(chat_id, user_id)
 
             alert_text = (
-                f"{emoji_mgr.shield} <b>GROUP SECURITY SYSTEM</b> {emoji_mgr.vip}\n\n"
-                f"{emoji_mgr.warn} <b>Member:</b> {user_mention} (<code>{user_id}</code>)\n"
-                f"{emoji_mgr.ban} <b>Reason:</b> {violation_desc}\n"
-                f"{emoji_mgr.error} <b>Warnings:</b> <code>{current_warns}/{max_warns}</code> (MAX REACHED)\n\n"
+                f"{emoji_mgr.shield} <b>Security Alert</b>\n\n"
+                f"{user_mention} (<code>{user_id}</code>) - {violation_desc}\n"
+                f"Warnings: <code>{current_warns}/{max_warns}</code> (max reached)\n\n"
                 f"{punish_msg}"
             )
         else:
             alert_text = (
-                f"{emoji_mgr.shield} <b>SECURITY WARNING ({current_warns}/{max_warns})</b> {emoji_mgr.vip}\n\n"
-                f"{emoji_mgr.warn} <b>Member:</b> {user_mention} (<code>{user_id}</code>)\n"
-                f"{emoji_mgr.error} <b>Violation:</b> {violation_desc}\n"
-                f"{emoji_mgr.bell} <b>Action:</b> Offending message has been deleted immediately.\n"
-                f"{emoji_mgr.star} <b>Warning Count:</b> <code>{current_warns}/{max_warns}</code>\n\n"
-                f"{emoji_mgr.diamond} <i>Maximum {max_warns} warnings allowed. Exceeding {max_warns} warnings will result in a permanent BAN!</i>"
+                f"{emoji_mgr.shield} <b>Security Warning ({current_warns}/{max_warns})</b>\n\n"
+                f"{user_mention} (<code>{user_id}</code>) - {violation_desc}\n"
+                f"Message deleted. <i>{max_warns} warnings = permanent ban.</i>"
             )
 
         # Append signature
@@ -893,11 +878,10 @@ async def inspect_message(message: Message, bot: Bot):
     # -------------------------------------------------------------
     if text and not text.startswith("/"):
         try:
-            trans_res = await translate_to_english(text)
-            if trans_res:
-                src_code, src_name, en_text = trans_res
+            en_text = await groq_client.translate_to_english(text)
+            if en_text:
                 reply_text = (
-                    f"{emoji_mgr.tool_access} <b>[Translated to English - {src_name}]:</b>\n"
+                    f"{emoji_mgr.tool_access} <b>[Translated to English]:</b>\n"
                     f"<i>\"{html.escape(en_text)}\"</i>"
                 )
                 await safe_reply(
@@ -905,6 +889,6 @@ async def inspect_message(message: Message, bot: Bot):
                     emoji_mgr.format_msg(reply_text),
                     parse_mode="HTML"
                 )
-                logger.info("Auto-translated message from %s in chat %s: %s -> %s", src_name, chat_id, text[:30], en_text[:30])
+                logger.info("Auto-translated message in chat %s: %s -> %s", chat_id, text[:30], en_text[:30])
         except Exception as e:
-            logger.debug("Auto-translation failed in chat %s: %s", chat_id, e)
+            logger.warning("Auto-translation failed in chat %s: %s", chat_id, e)
