@@ -50,6 +50,12 @@ WOLFMOD_API_BASE_URL: str = os.getenv("WOLFMOD_API_BASE_URL", "https://www.wolfm
 # out the deep link directly (no ad gate).
 LINK4M_TOKEN: str = os.getenv("LINK4M_TOKEN", "")
 
+# Groq API key (https://console.groq.com/keys) - powers the multilingual AI
+# fallback for questions none of the keyword filters above can answer. If
+# unset, the AI fallback is silently disabled (bot behaves as before).
+GROQ_API_KEY: str = os.getenv("GROQ_API_KEY", "")
+GROQ_MODEL: str = os.getenv("GROQ_MODEL", "llama-3.3-70b-versatile")
+
 # Direct download links for the Dragon City scripts delivered to buyers/free users.
 VIP_SCRIPT_URL: str = os.getenv(
     "VIP_SCRIPT_URL",

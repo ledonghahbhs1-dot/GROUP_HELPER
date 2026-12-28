@@ -51,6 +51,7 @@ from handlers.member_handlers import (
 )
 import config
 from utils.translator import translate_to_english
+from utils import groq_client
 
 router = Router(name="message_handlers")
 
@@ -76,6 +77,39 @@ def check_bot_forward(message: Message) -> tuple[bool, str]:
         return True, f"Sent via inline bot ({bot_handle})"
 
     return False, ""
+
+_bot_username_cache: dict[int, str] = {}
+
+async def _get_bot_username(bot: Bot) -> str:
+    """Cached bot username lookup (bot.id needs no API call; username does, once)."""
+    cached = _bot_username_cache.get(bot.id)
+    if cached is not None:
+        return cached
+    try:
+        me = await bot.get_me()
+        username = (me.username or "").lower()
+    except Exception:
+        username = ""
+    _bot_username_cache[bot.id] = username
+    return username
+
+async def _is_message_to_bot(bot: Bot, message: Message) -> bool:
+    """
+    True when a group message is clearly directed at the bot itself:
+    a reply to one of its messages, or an @mention of its username.
+    Used to gate the Groq AI fallback so it never fires on ordinary chatter.
+    """
+    reply_to = message.reply_to_message
+    if reply_to and reply_to.from_user and reply_to.from_user.id == bot.id:
+        return True
+
+    text = message.text or message.caption or ""
+    if not text:
+        return False
+    username = await _get_bot_username(bot)
+    if username and f"@{username}" in text.lower():
+        return True
+    return False
 
 async def forward_guide_video(bot: Bot, message: Message, message_id: int, guide_url: str, title: str):
     """Forwards a guide video post from the official WOLF Team channel, with a link fallback on failure"""
@@ -346,6 +380,15 @@ async def handle_private_messages(message: Message):
             text_script = get_script_tool_info_text()
             keyboard = await build_all_scripts_keyboard(message.bot, "private")
             await safe_answer(message, emoji_mgr.format_msg(text_script), parse_mode="HTML", disable_web_page_preview=True, reply_markup=keyboard)
+            return
+
+    # AI fallback (Groq) for authorized users - a real question, in any
+    # language, that none of the canned filters above matched.
+    if text and is_user_allowed_private(user) and groq_client.looks_like_a_question(text) and not groq_client.is_on_cooldown(user_id):
+        ai_reply = await groq_client.ask_groq(text, user_id)
+        if ai_reply:
+            logger.info("Groq AI fallback answered private message from %s: %r", user_id, text[:60])
+            await safe_answer(message, emoji_mgr.format_msg(html.escape(ai_reply)), parse_mode="HTML")
             return
 
     # Check authorization for other direct bot messages
@@ -809,6 +852,20 @@ async def inspect_message(message: Message, bot: Bot):
             keyboard = await build_all_scripts_keyboard(bot, "group")
             await safe_answer(message, emoji_mgr.format_msg(text_script), parse_mode="HTML", disable_web_page_preview=True, reply_markup=keyboard)
             return
+
+    # -------------------------------------------------------------
+    # AI fallback (Groq) - only when the member is clearly talking TO the bot
+    # (replying to one of its messages, or @mentioning it) AND none of the
+    # keyword filters above matched. Keeps the bot silent on ordinary group
+    # chatter while still handling "hard" questions, in any language.
+    # -------------------------------------------------------------
+    if text and not text.startswith("/") and await _is_message_to_bot(bot, message):
+        if groq_client.looks_like_a_question(text) and not groq_client.is_on_cooldown(user_id):
+            ai_reply = await groq_client.ask_groq(text, user_id)
+            if ai_reply:
+                logger.info("Groq AI fallback answered member %s in chat %s: %r", user_id, chat_id, text[:60])
+                await safe_reply(message, emoji_mgr.format_msg(html.escape(ai_reply)), parse_mode="HTML")
+                return
 
     # -------------------------------------------------------------
     # Auto-Translate non-English messages to English in Group Chat
