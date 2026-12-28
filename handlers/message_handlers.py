@@ -525,6 +525,27 @@ async def inspect_message(message: Message, bot: Bot):
                 keyboard = await build_all_scripts_keyboard(bot, "group")
                 await safe_answer(message, emoji_mgr.format_msg(text_script), parse_mode="HTML", disable_web_page_preview=True, reply_markup=keyboard)
                 return
+
+        # AI fallback (Groq) + auto-translate also apply to admins/owners
+        # testing the bot themselves, same as for regular members below.
+        if text and not text.startswith("/") and await _is_message_to_bot(bot, message):
+            if groq_client.looks_like_a_question(text) and not groq_client.is_on_cooldown(user_id):
+                ai_reply = await groq_client.ask_groq(text, user_id)
+                if ai_reply:
+                    await safe_reply(message, emoji_mgr.format_msg(html.escape(ai_reply)), parse_mode="HTML")
+                    return
+        if text and not text.startswith("/"):
+            try:
+                trans_res = await translate_to_english(text)
+                if trans_res:
+                    src_code, src_name, en_text = trans_res
+                    reply_text = (
+                        f"{emoji_mgr.tool_access} <b>[Translated to English - {src_name}]:</b>\n"
+                        f"<i>\"{html.escape(en_text)}\"</i>"
+                    )
+                    await safe_reply(message, emoji_mgr.format_msg(reply_text), parse_mode="HTML")
+            except Exception as e:
+                logger.debug("Auto-translation failed in chat %s: %s", chat_id, e)
         return
 
     # -------------------------------------------------------------
