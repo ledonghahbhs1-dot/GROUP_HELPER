@@ -58,6 +58,16 @@ def normalize_text_for_filter(text: str) -> str:
     
     return text
 
+def normalize_keep_accents(text: str) -> str:
+    """
+    Like normalize_text_for_filter but keeps Vietnamese accents: stripping them
+    turns innocent words into bad ones ("con đi" -> "con di", "lửa" -> "lua").
+    """
+    text = unicodedata.normalize("NFC", (text or "").lower())
+    for k, v in LEET_MAP.items():
+        text = text.replace(k, v)
+    return re.sub(r'(.)\1{2,}', r'\1', text)
+
 def strip_all_delimiters(text: str) -> str:
     """Removes all non-alphanumeric characters for compact match"""
     return re.sub(r'[^a-zA-Z0-9]', '', normalize_text_for_filter(text))

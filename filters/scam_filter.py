@@ -1,6 +1,12 @@
 import re
 from typing import Set, Tuple
-from utils.text_cleaner import normalize_text_for_filter
+from utils.text_cleaner import normalize_keep_accents
+
+# Asking whether the shop is honest is a question for the AI, not a report.
+TRUST_QUESTION = re.compile(
+    r"^(is|are)\s+(it|this|that|wolfmod|you|the (mod|shop|tool|script|site))\b[^.!]*\?$"
+    r"|\b(lừa( đảo)?|lua( dao)?|scam)\s*(không|khong|ko)\b"
+)
 
 # 100+ Scam/Fraud Related Keywords (Multiple Languages: English, Vietnamese, Spanish, Portuguese, Chinese, Russian, French, etc.)
 SCAM_KEYWORDS_RAW = [
@@ -11,21 +17,21 @@ SCAM_KEYWORDS_RAW = [
     # describe their tools that way).
     "scam", "scammer", "scamming", "fraud", "fraudster", "con artist", "phishing", "phish",
     "stealing", "steal", "money laundering", "ponzi", "pyramid scheme",
-    "counterfeit", "bogus", "trick", "deceive", "deception", "misleading",
-    "cheating", "cheat", "hustle", "ripoff", "rip off", "ripoff artist",
-    "blackmail", "extortion", "embezzlement", "swindle", "spam", "spammer", "spamming", "spamer",
+    "counterfeit", "bogus", "deceive", "deception", "misleading",
+    "hustle", "ripoff", "rip off", "ripoff artist",
+    "blackmail", "extortion", "embezzlement", "swindle", "spammer", "spam bot", "is spamming", "keeps spamming", "nó spam", "đang spam",
 
     # ===== VIETNAMESE (30+ keywords) =====
     # Removed: "độc quyền"/"độc lập" (monopoly/independent - unrelated),
     # "công cộng" (public - unrelated), "bán thân" (unrelated), "lạm dụng"
     # (too broad), "tội danh" (legal jargon, too broad), "hacker" (see above).
-    "lừa", "lừa đảo", "lừa danh", "lừa tiền", "lừa dối", "scam", "scammer", "spam", "spamer",
+    "lừa", "lừa đảo", "lừa danh", "lừa tiền", "lừa dối", "lua dao", "lua tien", "scam", "scammer",
     "gian lận", "gian dối", "chiếm đoạt", "chiếm doat", "đánh cắp", "danh cap",
     "khống chế tài khoản", "giả mạo", "gia mao", "mạo danh", "mao danh",
     "ăn cơm nhà không trả tiền", "khũ khu", "khư khư", "chơi xấu", "chơi khăm",
     "lũng đoạn", "lung doan", "thao túng", "thao tung",
     "tham nhũng", "tham nhung", "rửa tiền", "rua tien",
-    "bùng tiền", "bung tien", "quỵt tiền", "quyt tien", "bóc phốt", "boc phot", "phốt", "phot", "tố cáo", "to cao", "tố scam", "to scam",
+    "bùng tiền", "bung tien", "quỵt tiền", "quyt tien", "bóc phốt", "boc phot", "phốt", "tố cáo", "tố scam", "to scam",
 
     # ===== SPANISH (15+ keywords) =====
     # Removed "falso"/"falsa" (too common as plain "wrong/incorrect").
@@ -82,9 +88,6 @@ class ScamDetector:
         self.language_map = {}
 
         for kw in SCAM_KEYWORDS_RAW:
-            clean = normalize_text_for_filter(kw.strip().lower())
-            if clean:
-                keywords_set.add(clean)
             keywords_set.add(kw.strip().lower())
 
         # Sort by length descending so longer compound phrases match first
@@ -99,7 +102,9 @@ class ScamDetector:
             return False, ""
 
         text_lower = text.lower().strip()
-        normalized = normalize_text_for_filter(text_lower)
+        normalized = normalize_keep_accents(text_lower)
+        if TRUST_QUESTION.search(text_lower):
+            return False, ""
 
         # Check keywords with word boundaries
         for kw in self.keywords_sorted:

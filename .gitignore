@@ -41,3 +41,5 @@ data/*.db
 .idea/
 .DS_Store
 Thumbs.db
+# Private support training (also set as SUPPORT_TRAINING on Railway)
+knowledge/

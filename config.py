@@ -60,6 +60,8 @@ GROQ_API_KEYS: List[str] = [
     k.strip() for k in os.getenv("GROQ_API_KEYS", "").split(",") if k.strip()
 ] or ([os.getenv("GROQ_API_KEY", "").strip()] if os.getenv("GROQ_API_KEY", "").strip() else [])
 GROQ_MODEL: str = os.getenv("GROQ_MODEL", "openai/gpt-oss-120b")
+# Cheaper model for routing and translation; Groq counts its limits separately.
+GROQ_SMALL_MODEL: str = os.getenv("GROQ_SMALL_MODEL", "openai/gpt-oss-20b")
 
 # Direct download links for the Dragon City scripts delivered to buyers/free users.
 VIP_SCRIPT_URL: str = os.getenv(

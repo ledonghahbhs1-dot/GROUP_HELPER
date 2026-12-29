@@ -1,11 +1,7 @@
 import re
-from typing import List, Tuple
-from utils.text_cleaner import normalize_text_for_filter, strip_all_delimiters
-from database.db import db
-
-import re
-from typing import List, Tuple
-from utils.text_cleaner import normalize_text_for_filter, strip_all_delimiters
+import unicodedata
+from typing import Tuple
+from utils.text_cleaner import normalize_text_for_filter, normalize_keep_accents
 from database.db import db
 
 # Explicit accented profanity (checked against raw text with word boundaries)
@@ -22,21 +18,19 @@ ACCENTED_BAD_WORDS = [
     "mất dạy", "đồ khốn", "khốn nạn", "bú cu"
 ]
 
-# Unaccented profanity (phrases & unmistakable unique slang only - never ambiguous 2-letter words like 'di', 'du', 'cu', 'lon', 'cac')
-# "dm" removed: collides with the common English abbreviation "DM" (Direct
-# Message), which this very bot's admin uses constantly ("DM @wolfmodyt").
+# Unaccented profanity: only forms with no innocent reading. Phrases such as
+# "con di", "lam di", "bo may", "du ma", "cho de" or "con lon" are ordinary
+# Vietnamese typed without accents, and "dm" means Direct Message.
 UNACCENTED_BAD_WORDS = [
     "dmm", "dkm", "dcm", "clm", "clmm", "vcl", "vkl",
-    "dit me", "ditme", "dit con me", "dit cu",
-    "du ma", "du me", "duma", "dume",
-    "con di", "do di", "lam di", "di thoa",
-    "oc cho", "cho de", "suc vat", "sucsinh",
-    "thang cho", "thang dien", "con me may", "ma may", "ma cha may", "to su", "bo may",
-    "cut me", "cut di", "deo can",
-    "nhu cac", "con cac", "nhu lon", "con lon", "ham lon", "hamlon", "xao lon", "xaolon", "xam lon",
-    "bu cu",
+    "dit me", "ditme", "dit con me", "dit cu", "duma", "dume",
+    "con me may", "ma cha may", "suc vat", "sucsinh", "cut me", "cut di",
     "bitch", "fuck", "fucker", "fucking", "asshole", "motherfucker", "cunt", "whore", "nigger", "pussy", "dick"
 ]
+
+# Slurs spelled out one letter at a time: d.u.m.a, f u c k, d_m_m
+SPACED_LETTERS = re.compile(r'(?<![^\W_])[^\W_](?:[\W_]+[^\W_](?![^\W_])){2,}')
+STRONG_SLURS = ["duma", "dume", "ditme", "fuck", "bitch", "cunt", "asshole", "clmm", "vcl"]
 
 class ProfanityFilter:
     async def check_profanity(self, text: str, chat_id: int) -> Tuple[bool, str]:
@@ -48,9 +42,9 @@ class ProfanityFilter:
         if not text:
             return False, ""
 
-        raw_lower = text.lower()
+        raw_lower = unicodedata.normalize("NFC", text.lower())
         normalized = normalize_text_for_filter(text)
-        stripped = strip_all_delimiters(text)
+        cleaned = normalize_keep_accents(text)
 
         # 1. Check accented profanity on raw text with boundary
         for bad in ACCENTED_BAD_WORDS:
@@ -58,10 +52,10 @@ class ProfanityFilter:
             if re.search(pattern, raw_lower, re.IGNORECASE):
                 return True, bad
 
-        # 2. Check unaccented profanity on normalized text with boundary
+        # 2. Check unaccented profanity, never on accent-stripped text
         for bad in UNACCENTED_BAD_WORDS:
             pattern = r'(?<!\w)' + re.escape(bad) + r'(?!\w)'
-            if re.search(pattern, normalized, re.IGNORECASE):
+            if re.search(pattern, raw_lower) or re.search(pattern, cleaned):
                 return True, bad
 
         # 3. Check custom banned words from DB for this chat
@@ -80,11 +74,12 @@ class ProfanityFilter:
                 if re.search(pattern, normalized, re.IGNORECASE):
                     return True, custom
 
-        # 4. Obfuscated check for strong slurs (e.g. d.u.m.a, f.u.c.k, d_m_m)
-        strong_slurs = ["duma", "dume", "ditme", "fuck", "bitch", "cunt", "asshole", "clmm", "vcl"]
-        for slur in strong_slurs:
-            if slur in stripped:
-                return True, slur
+        # 4. Obfuscated slurs: only letters typed apart, never substrings of words
+        for run in SPACED_LETTERS.findall(raw_lower):
+            letters = re.sub(r'[\W_]', '', run)
+            for slur in STRONG_SLURS:
+                if slur in letters:
+                    return True, slur
 
         return False, ""
 
