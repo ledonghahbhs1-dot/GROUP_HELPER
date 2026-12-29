@@ -154,6 +154,16 @@ class EmojiManager:
         """Appends the mandatory signature to the message"""
         return f"{text}{self.signature}"
 
+    def format_ai_msg(self, text: str) -> str:
+        """AI answers end with an invitation to ask the admin instead of the bare signature."""
+        if "@wolfmodyt" in text:  # the answer already points to the admin
+            return self.format_msg(text)
+        if re.search("[ơưƠƯ\u1ea0-\u1ef9]", text):  # letters specific to Vietnamese
+            contact = "Nếu câu hỏi chưa được đáp ứng, vui lòng liên hệ"
+        else:
+            contact = "If this does not answer your question, please contact"
+        return f"{text}\n\n{self.tele_logo} {contact} :@wolfmodyt"
+
     def strip_tg_emojis(self, text: str) -> str:
         """Strips <tg-emoji> tags down to standard fallback emojis in case of invalid custom IDs"""
         return re.sub(r'<tg-emoji[^>]*>(.*?)</tg-emoji>', r'\1', text)

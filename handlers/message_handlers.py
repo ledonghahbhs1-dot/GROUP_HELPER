@@ -388,7 +388,7 @@ async def handle_private_messages(message: Message):
         ai_reply = await groq_client.ask_groq(text, user_id)
         if ai_reply:
             logger.info("Groq AI fallback answered private message from %s: %r", user_id, text[:60])
-            await safe_answer(message, emoji_mgr.format_msg(html.escape(ai_reply)), parse_mode="HTML")
+            await safe_answer(message, emoji_mgr.format_ai_msg(html.escape(ai_reply)), parse_mode="HTML")
             return
 
     # Check authorization for other direct bot messages
@@ -442,7 +442,7 @@ async def _answer_with_ai(bot: Bot, message: Message, text: str, user_id: int) -
     ai_reply = await groq_client.ask_groq(text, user_id, unprompted=not directed)
     if not ai_reply:
         return False
-    await safe_reply(message, emoji_mgr.format_msg(html.escape(ai_reply)), parse_mode="HTML")
+    await safe_reply(message, emoji_mgr.format_ai_msg(html.escape(ai_reply)), parse_mode="HTML")
     logger.info("Groq AI answered %s in chat %s: %r", user_id, message.chat.id, text[:60])
     return True
 
