@@ -51,6 +51,7 @@ from handlers.member_handlers import (
 )
 import config
 from utils import groq_client
+from filters.greeting_filter import greeting_reply
 
 router = Router(name="message_handlers")
 
@@ -411,6 +412,21 @@ async def handle_private_messages(message: Message):
     )
     await safe_answer(message, emoji_mgr.format_msg(reply_text), parse_mode="HTML")
 
+async def _answer_greeting(bot: Bot, message: Message, text: str) -> bool:
+    """Greets back. False when the message isn't a bare greeting aimed at the chat or the bot."""
+    reply_to = message.reply_to_message
+    if reply_to and not message.is_topic_message and reply_to.from_user and reply_to.from_user.id != bot.id:
+        return False
+    user = message.from_user
+    anonymous = message.sender_chat is not None or not user or user.id in (1087968824, 777000)
+    name = "" if anonymous else user.first_name
+    reply = greeting_reply(message.chat.id, user.id if user else 0, text, name)
+    if not reply:
+        return False
+    await safe_reply(message, emoji_mgr.format_msg(html.escape(reply)), parse_mode="HTML")
+    logger.info("Greeted %s in chat %s", user.id if user else 0, message.chat.id)
+    return True
+
 @router.message(F.chat.type.in_(["group", "supergroup"]))
 async def inspect_message(message: Message, bot: Bot):
     """
@@ -524,6 +540,9 @@ async def inspect_message(message: Message, bot: Bot):
                 keyboard = await build_all_scripts_keyboard(bot, "group")
                 await safe_answer(message, emoji_mgr.format_msg(text_script), parse_mode="HTML", disable_web_page_preview=True, reply_markup=keyboard)
                 return
+
+        if await _answer_greeting(bot, message, text):
+            return
 
         # AI fallback (Groq) + auto-translate also apply to admins/owners
         # testing the bot themselves, same as for regular members below.
@@ -859,6 +878,9 @@ async def inspect_message(message: Message, bot: Bot):
             keyboard = await build_all_scripts_keyboard(bot, "group")
             await safe_answer(message, emoji_mgr.format_msg(text_script), parse_mode="HTML", disable_web_page_preview=True, reply_markup=keyboard)
             return
+
+    if await _answer_greeting(bot, message, text):
+        return
 
     # -------------------------------------------------------------
     # AI fallback (Groq) - only when the member is clearly talking TO the bot

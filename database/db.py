@@ -561,6 +561,10 @@ class Database:
         if not user_id:
             return
         clean_username = (username or "").lstrip("@").strip()
+        if not clean_username:
+            # Callers that don't know the username must not erase the cached one.
+            cached = await self.get_user_by_id(user_id)
+            clean_username = (cached or {}).get("username") or ""
         await self.save_user(user_id, clean_username, full_name)
         async with self._lock:
             db = await self._get_db()

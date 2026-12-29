@@ -860,7 +860,7 @@ async def execute_unban(message: Message, bot: Bot, command: Optional[CommandObj
     target_id, target_name, _ = await resolve_target(message, bot, command, raw_args)
     if not target_id:
         if target_name and target_name.startswith("@"):
-            err_txt = f"{emoji_mgr.warn} <b>USERNAME NOT FOUND:</b> No User ID found for {html.escape(target_name)} in group records!\n\n{emoji_mgr.choose} Please type <code>/banlist</code> to view and unban with 1-click, or enter User ID (e.g. <code>/unban 123456789</code>)!"
+            err_txt = f"{emoji_mgr.warn} <b>USERNAME NOT FOUND:</b> No User ID found for {html.escape(target_name)} in group records!\n\n{emoji_mgr.choose} Open the group info &gt; <b>Removed Users</b> and remove them there, or use <code>/unban 123456789</code> with their User ID."
         else:
             err_txt = f"{emoji_mgr.warn} <b>TARGET REQUIRED:</b> Please enter a @username, User ID, or reply to a message (e.g. <code>/unban @masteroogwayv1</code> or <code>/unban 123456789</code>)!"
         err_msg = await safe_answer(message, emoji_mgr.format_msg(err_txt), parse_mode="HTML")
@@ -876,7 +876,8 @@ async def execute_unban(message: Message, bot: Bot, command: Optional[CommandObj
             pass
 
     try:
-        await bot.unban_chat_member(chat_id, target_id)
+        # only_if_banned: without it Telegram removes a user who is currently in the group.
+        await bot.unban_chat_member(chat_id, target_id, only_if_banned=True)
         await db.reset_warns(chat_id, target_id)
         await db.remove_banned_user(chat_id, target_id)
         target_mention = f"<a href='tg://user?id={target_id}'>{html.escape(target_name)}</a>"

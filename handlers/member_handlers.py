@@ -392,6 +392,7 @@ async def on_user_or_bot_join(event: ChatMemberUpdated, bot: Bot):
     if new_user:
         try:
             await db.save_user(new_user.id, new_user.username or "", new_user.full_name or "")
+            await db.remove_banned_user(chat_id, new_user.id)  # added back by an admin
         except Exception:
             pass
     if inviter:

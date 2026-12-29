@@ -69,7 +69,7 @@ async def on_settings_callback(callback: CallbackQuery, bot: Bot):
         if u_id_str.isdigit():
             target_user_id = int(u_id_str)
             try:
-                await bot.unban_chat_member(chat_id, target_user_id)
+                await bot.unban_chat_member(chat_id, target_user_id, only_if_banned=True)
                 await db.reset_warns(chat_id, target_user_id)
                 await db.remove_banned_user(chat_id, target_user_id)
                 await callback.answer(f"✅ Member {target_user_id} unbanned successfully! / Đã gỡ cấm thành viên {target_user_id} thành công!", show_alert=True)

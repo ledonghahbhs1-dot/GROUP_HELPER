@@ -228,7 +228,26 @@ async def confirm_and_announce(bot: Bot, chat_id: int, member_id: int, store: Op
 
 @router.chat_member(ChatMemberUpdatedFilter(member_status_changed=LEFT | KICKED))
 async def on_member_gone(event: ChatMemberUpdated, bot: Bot):
+    try:
+        await sync_banlist(bot, event)
+    except Exception as error:
+        logger.warning("Banlist sync failed in %s: %s", event.chat.id, error)
     await handle_member_gone(bot, event)
+
+
+async def sync_banlist(bot: Bot, event: ChatMemberUpdated) -> None:
+    """Keeps /banlist in step with bans and unbans made by other admins or bots."""
+    user = event.new_chat_member.user
+    actor = event.from_user
+    if event.new_chat_member.status != "kicked":
+        if event.old_chat_member.status == "kicked":
+            await db.remove_banned_user(event.chat.id, user.id)
+        return
+    # This bot records its own bans, and its kicks (ban + unban) must not be listed.
+    if user.is_bot or (actor and actor.id == bot.id):
+        return
+    by = (actor.full_name if actor else "") or "an administrator"
+    await db.add_banned_user(event.chat.id, user.id, user.username or "", user.full_name or "", f"Banned by {by}")
 
 
 async def handle_member_gone(bot: Bot, event: ChatMemberUpdated, store: Optional[ReferralStore] = None) -> str:
