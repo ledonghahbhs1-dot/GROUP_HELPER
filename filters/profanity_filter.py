@@ -23,8 +23,10 @@ ACCENTED_BAD_WORDS = [
 ]
 
 # Unaccented profanity (phrases & unmistakable unique slang only - never ambiguous 2-letter words like 'di', 'du', 'cu', 'lon', 'cac')
+# "dm" removed: collides with the common English abbreviation "DM" (Direct
+# Message), which this very bot's admin uses constantly ("DM @wolfmodyt").
 UNACCENTED_BAD_WORDS = [
-    "dm", "dmm", "dkm", "dcm", "clm", "clmm", "vcl", "vkl",
+    "dmm", "dkm", "dcm", "clm", "clmm", "vcl", "vkl",
     "dit me", "ditme", "dit con me", "dit cu",
     "du ma", "du me", "duma", "dume",
     "con di", "do di", "lam di", "di thoa",
