@@ -542,6 +542,7 @@ async def inspect_message(message: Message, bot: Bot):
                         f"<i>\"{html.escape(en_text)}\"</i>"
                     )
                     await safe_reply(message, emoji_mgr.format_msg(reply_text), parse_mode="HTML")
+                    logger.info("Auto-translated message (admin/owner) in chat %s: %s -> %s", chat_id, text[:30], en_text[:30])
             except Exception as e:
                 logger.warning("Auto-translation failed in chat %s: %s", chat_id, e)
         return
