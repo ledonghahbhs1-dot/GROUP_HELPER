@@ -427,6 +427,25 @@ async def _answer_greeting(bot: Bot, message: Message, text: str) -> bool:
     logger.info("Greeted %s in chat %s", user.id if user else 0, message.chat.id)
     return True
 
+async def _answer_with_ai(bot: Bot, message: Message, text: str, user_id: int) -> bool:
+    """
+    AI answer to a question. Messages aimed at the bot are always answered; other
+    questions only when the model judges them to be support questions.
+    """
+    if not text or text.startswith("/") or message.is_automatic_forward:
+        return False
+    directed = await _is_message_to_bot(bot, message)
+    if not directed and message.reply_to_message and not message.is_topic_message:
+        return False  # one member talking to another
+    if not groq_client.looks_like_a_question(text) or groq_client.is_on_cooldown(user_id):
+        return False
+    ai_reply = await groq_client.ask_groq(text, user_id, unprompted=not directed)
+    if not ai_reply:
+        return False
+    await safe_reply(message, emoji_mgr.format_msg(html.escape(ai_reply)), parse_mode="HTML")
+    logger.info("Groq AI answered %s in chat %s: %r", user_id, message.chat.id, text[:60])
+    return True
+
 @router.message(F.chat.type.in_(["group", "supergroup"]))
 async def inspect_message(message: Message, bot: Bot):
     """
@@ -546,12 +565,8 @@ async def inspect_message(message: Message, bot: Bot):
 
         # AI fallback (Groq) + auto-translate also apply to admins/owners
         # testing the bot themselves, same as for regular members below.
-        if text and not text.startswith("/") and await _is_message_to_bot(bot, message):
-            if groq_client.looks_like_a_question(text) and not groq_client.is_on_cooldown(user_id):
-                ai_reply = await groq_client.ask_groq(text, user_id)
-                if ai_reply:
-                    await safe_reply(message, emoji_mgr.format_msg(html.escape(ai_reply)), parse_mode="HTML")
-                    return
+        if await _answer_with_ai(bot, message, text, user_id):
+            return
         if text and not text.startswith("/"):
             try:
                 en_text = await groq_client.translate_to_english(text)
@@ -882,19 +897,9 @@ async def inspect_message(message: Message, bot: Bot):
     if await _answer_greeting(bot, message, text):
         return
 
-    # -------------------------------------------------------------
-    # AI fallback (Groq) - only when the member is clearly talking TO the bot
-    # (replying to one of its messages, or @mentioning it) AND none of the
-    # keyword filters above matched. Keeps the bot silent on ordinary group
-    # chatter while still handling "hard" questions, in any language.
-    # -------------------------------------------------------------
-    if text and not text.startswith("/") and await _is_message_to_bot(bot, message):
-        if groq_client.looks_like_a_question(text) and not groq_client.is_on_cooldown(user_id):
-            ai_reply = await groq_client.ask_groq(text, user_id)
-            if ai_reply:
-                logger.info("Groq AI fallback answered member %s in chat %s: %r", user_id, chat_id, text[:60])
-                await safe_reply(message, emoji_mgr.format_msg(html.escape(ai_reply)), parse_mode="HTML")
-                return
+    # AI fallback (Groq) for questions none of the keyword filters matched.
+    if await _answer_with_ai(bot, message, text, user_id):
+        return
 
     # -------------------------------------------------------------
     # Auto-Translate non-English messages to English in Group Chat
