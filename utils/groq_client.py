@@ -7,9 +7,11 @@ a Groq-hosted LLM to reason about it and reply in whatever language the user
 wrote in. Keeps the bot's existing fast, free, keyword-matched answers as the
 first line of response; this is only the "hard question" fallback.
 """
+import asyncio
 import os
+import re
 import time
-from typing import Optional
+from typing import Awaitable, Callable, Optional
 import aiohttp
 from cachetools import TTLCache
 import config
@@ -171,6 +173,22 @@ def _ordered_keys() -> list[str]:
     return sorted(keys, key=lambda k: k in _exhausted_keys)
 
 
+_session: Optional[aiohttp.ClientSession] = None
+
+
+def _get_session() -> aiohttp.ClientSession:
+    """One kept-alive session: a new one per call repeats the TLS handshake every time."""
+    global _session
+    if _session is None or _session.closed or _session._loop is not asyncio.get_running_loop():
+        _session = aiohttp.ClientSession()
+    return _session
+
+
+async def close() -> None:
+    if _session is not None and not _session.closed:
+        await _session.close()
+
+
 async def _call_groq(
     api_key: str, question: str, system_prompt: str = SYSTEM_PROMPT,
     max_tokens: int = 700, temperature: float = 0.4, model: str = "",
@@ -199,28 +217,27 @@ async def _call_groq(
         payload.update(reasoning_effort="low", include_reasoning=False)
 
     try:
-        async with aiohttp.ClientSession(headers=headers) as session:
-            async with session.post(
-                GROQ_API_URL, json=payload, timeout=aiohttp.ClientTimeout(total=12)
-            ) as response:
-                if response.status == 429:
-                    body = await response.text()
-                    logger.warning("Groq key ...%s hit its rate/quota limit: %s", api_key[-6:], body[:200])
-                    return None, True
-                if response.status in (401, 403):
-                    body = await response.text()
-                    logger.error("Groq key ...%s rejected (invalid/revoked?): %s", api_key[-6:], body[:200])
-                    return None, True
-                if response.status != 200:
-                    body = await response.text()
-                    logger.warning("Groq API returned %s: %s", response.status, body[:300])
-                    return None, False
-                data = await response.json()
-                choices = data.get("choices") or []
-                if not choices:
-                    return None, False
-                reply = (choices[0].get("message", {}) or {}).get("content", "")
-                return (reply or "").strip() or None, False
+        async with _get_session().post(
+            GROQ_API_URL, json=payload, headers=headers, timeout=aiohttp.ClientTimeout(total=12)
+        ) as response:
+            if response.status == 429:
+                body = await response.text()
+                logger.warning("Groq key ...%s hit its rate/quota limit: %s", api_key[-6:], body[:200])
+                return None, True
+            if response.status in (401, 403):
+                body = await response.text()
+                logger.error("Groq key ...%s rejected (invalid/revoked?): %s", api_key[-6:], body[:200])
+                return None, True
+            if response.status != 200:
+                body = await response.text()
+                logger.warning("Groq API returned %s: %s", response.status, body[:300])
+                return None, False
+            data = await response.json()
+            choices = data.get("choices") or []
+            if not choices:
+                return None, False
+            reply = (choices[0].get("message", {}) or {}).get("content", "")
+            return (reply or "").strip() or None, False
     except Exception as e:
         logger.warning("Groq API request failed (key ...%s): %s", api_key[-6:], e)
         return None, False
@@ -278,27 +295,84 @@ async def _route(question: str) -> Optional[list]:
     return [topic for topic in _TOPICS if topic in lowered]
 
 
-async def ask_groq(question: str, user_id: int = 0, unprompted: bool = False) -> Optional[str]:
+# Questions whose topics are clear from their words skip the router call.
+_TOPIC_WORDS = {
+    topic: re.compile(rf"(?<!\w)(?:{words})(?!\w)")
+    for topic, words in {
+        "games": r"monster legends|shadow fight",
+        "setup": r"install|setup|cài đặt|cách cài|root|gameguardian|vphone|emulator|giả lập|free ?key|features?|tính năng",
+        "errors": r"error|lỗi|not working|doesn't work|crash(?:es|ing)?|không chạy|filename",
+        "payment": r"pay|payment|paypal|binance|thanh toán|chuyển khoản|top ?up|nạp",
+        "policy": r"refund|hoàn tiền|banned|ban|khóa nick|khóa acc|legal|illegal|hợp pháp|hết hạn|reset",
+        "shop": r"safe|an toàn|virus|trusted|uy tín|discount|giảm giá|reseller|cộng tác viên",
+    }.items()
+}
+# Words that make a message nobody addressed to the bot clearly about the shop.
+_SHOP_WORDS = re.compile(
+    r"(?<!\w)(?:scripts?|vip|hack|apk|dragon city|gameguardian|vphone|free ?key|wolfmod|"
+    r"monster legends|shadow fight|mod menu|(?:this|the) mod|bản mod|mod này)(?!\w)"
+)
+
+
+def local_topics(question: str, unprompted: bool) -> list:
+    """Topics readable from the words alone; empty means "let the router decide"."""
+    lowered = question.lower()
+    if unprompted and not _SHOP_WORDS.search(lowered):
+        return []
+    return [topic for topic, pattern in _TOPIC_WORDS.items() if pattern.search(lowered)]
+
+
+# The same question gets the same answer for an hour, instantly and without quota.
+_answers: "TTLCache[str, str]" = TTLCache(maxsize=500, ttl=3600)
+
+
+async def ask_groq(
+    question: str, user_id: int = 0, unprompted: bool = False,
+    on_start: Optional[Callable[[], Awaitable]] = None,
+) -> Optional[str]:
     """
     Answers `question` from the training, trying each configured key in turn.
     With unprompted=True (nobody addressed the bot) chatter is left alone.
     Returns None when there is nothing to say or Groq is unavailable.
+    `on_start` runs in the background once an answer is being written.
     """
     question = (question or "").strip()
     if not question:
         return None
-    topics = await _route(question)
+    cache_key = " ".join(question.lower().split())
+    cached = _answers.get(cache_key)
+    if cached:
+        return cached
+    topics = local_topics(question, unprompted)
+    if not topics:
+        topics = await _route(question)
     if topics is None:
         if unprompted:
             return None
         topics = []
+    if on_start:
+        task = asyncio.create_task(on_start())
+        _background.add(task)
+        task.add_done_callback(_finish_background)
     prompt = build_prompt(topics)
     if _looks_already_english(question):
         # The training is partly Vietnamese and the model drifts into it.
         prompt += "\nThe user's message is in English. Write the whole reply in English only, with no \"English:\" line."
     reply = await _try_keys(question, prompt, max_tokens=900, temperature=0.3)
     # Replies are sent as escaped HTML, so Markdown bold would show as asterisks.
-    return reply.replace("**", "") if reply else None
+    if not reply:
+        return None
+    _answers[cache_key] = reply.replace("**", "")
+    return _answers[cache_key]
+
+
+_background: set = set()
+
+
+def _finish_background(task: "asyncio.Task") -> None:
+    _background.discard(task)
+    if not task.cancelled() and task.exception():
+        logger.debug("Background Telegram action failed: %s", task.exception())
 
 
 _TRANSLATE_PROMPT = (

@@ -1,5 +1,6 @@
 import re
 import unicodedata
+from functools import lru_cache
 
 # Vietnamese accents map to unsigned
 VN_ACCENTS_MAP = {
@@ -24,6 +25,14 @@ LEET_MAP = {
     '7': 't', '@': 'a', '!': 'i', '$': 's', '+': 't',
     '*': '', '_': '', '-': '', '.': '', ',': '', '|': 'i'
 }
+
+@lru_cache(maxsize=None)
+def _compiled(pattern: str, flags: int) -> "re.Pattern":
+    return re.compile(pattern, flags)
+
+def cached_search(pattern: str, text: str, flags: int = 0):
+    """re.search that compiles once. re's own cache holds 512 patterns, the keyword filters have thousands."""
+    return _compiled(pattern, flags).search(text)
 
 def remove_vietnamese_accents(text: str) -> str:
     """Converts accented Vietnamese text to plain ASCII-like lowercase"""

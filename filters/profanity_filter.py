@@ -1,4 +1,5 @@
 import re
+from utils.text_cleaner import cached_search
 import unicodedata
 from typing import Tuple
 from utils.text_cleaner import normalize_text_for_filter, normalize_keep_accents
@@ -49,13 +50,13 @@ class ProfanityFilter:
         # 1. Check accented profanity on raw text with boundary
         for bad in ACCENTED_BAD_WORDS:
             pattern = r'(?<!\w)' + re.escape(bad) + r'(?!\w)'
-            if re.search(pattern, raw_lower, re.IGNORECASE):
+            if cached_search(pattern, raw_lower, re.IGNORECASE):
                 return True, bad
 
         # 2. Check unaccented profanity, never on accent-stripped text
         for bad in UNACCENTED_BAD_WORDS:
             pattern = r'(?<!\w)' + re.escape(bad) + r'(?!\w)'
-            if re.search(pattern, raw_lower) or re.search(pattern, cleaned):
+            if cached_search(pattern, raw_lower) or cached_search(pattern, cleaned):
                 return True, bad
 
         # 3. Check custom banned words from DB for this chat
@@ -67,11 +68,11 @@ class ProfanityFilter:
             # If custom word has accents, check raw text; otherwise check normalized
             if any(ord(char) > 127 for char in c_clean):
                 pattern = r'(?<!\w)' + re.escape(c_clean) + r'(?!\w)'
-                if re.search(pattern, raw_lower, re.IGNORECASE):
+                if cached_search(pattern, raw_lower, re.IGNORECASE):
                     return True, custom
             else:
                 pattern = r'(?<!\w)' + re.escape(c_clean) + r'(?!\w)'
-                if re.search(pattern, normalized, re.IGNORECASE):
+                if cached_search(pattern, normalized, re.IGNORECASE):
                     return True, custom
 
         # 4. Obfuscated slurs: only letters typed apart, never substrings of words

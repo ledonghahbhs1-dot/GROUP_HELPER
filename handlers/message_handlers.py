@@ -385,7 +385,7 @@ async def handle_private_messages(message: Message):
     # AI fallback (Groq) for authorized users - a real question, in any
     # language, that none of the canned filters above matched.
     if text and is_user_allowed_private(user) and groq_client.looks_like_a_question(text) and not groq_client.is_on_cooldown(user_id):
-        ai_reply = await groq_client.ask_groq(text, user_id)
+        ai_reply = await groq_client.ask_groq(text, user_id, on_start=lambda: message.bot.send_chat_action(message.chat.id, "typing"))
         if ai_reply:
             logger.info("Groq AI fallback answered private message from %s: %r", user_id, text[:60])
             await safe_answer(message, emoji_mgr.format_ai_msg(html.escape(ai_reply)), parse_mode="HTML")
@@ -439,7 +439,11 @@ async def _answer_with_ai(bot: Bot, message: Message, text: str, user_id: int) -
         return False  # one member talking to another
     if not groq_client.looks_like_a_question(text) or groq_client.is_on_cooldown(user_id):
         return False
-    ai_reply = await groq_client.ask_groq(text, user_id, unprompted=not directed)
+    def show_typing():
+        thread_id = message.message_thread_id if message.is_topic_message else None
+        return bot.send_chat_action(message.chat.id, "typing", message_thread_id=thread_id)
+
+    ai_reply = await groq_client.ask_groq(text, user_id, unprompted=not directed, on_start=show_typing)
     if not ai_reply:
         return False
     await safe_reply(message, emoji_mgr.format_ai_msg(html.escape(ai_reply)), parse_mode="HTML")
@@ -675,8 +679,8 @@ async def inspect_message(message: Message, bot: Bot):
     # 3. Check Anti-Link & Bot Link Detection
     # -------------------------------------------------------------
     if not violation_type and (settings.get("anti_link", 1) or settings.get("anti_bot", 1)):
-        bot_info = await bot.get_me()
-        has_link, link_desc, is_bot = await link_filter.check_links(message, chat_id, own_bot_username=bot_info.username or "")
+        own_username = await _get_bot_username(bot)
+        has_link, link_desc, is_bot = await link_filter.check_links(message, chat_id, own_bot_username=own_username)
         if has_link:
             if is_bot:
                 violation_type = "bot_link"

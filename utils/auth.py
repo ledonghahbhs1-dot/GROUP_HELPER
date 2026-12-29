@@ -1,6 +1,14 @@
 from aiogram import Bot
 from typing import Optional
+from cachetools import TTLCache
 import config
+
+# Group-admin status per (chat, user). Dropped as soon as Telegram reports a
+# member change (see main.py), otherwise after a minute.
+_admin_cache: "TTLCache[tuple[int, int], bool]" = TTLCache(maxsize=10000, ttl=60)
+
+def forget_admin_status(chat_id: int, user_id: int) -> None:
+    _admin_cache.pop((chat_id, user_id), None)
 
 def is_user_allowed_private(user) -> bool:
     """Checks if the user is @wolfmodyt or in OWNER_IDS"""
@@ -40,10 +48,15 @@ async def is_admin_or_owner(chat_id: int, user, bot: Bot, sender_chat=None) -> b
 
     # 4. Telegram Group Admin / Creator status check
     if chat_id < 0:
+        cached = _admin_cache.get((chat_id, user.id))
+        if cached is not None:
+            return cached
         try:
             member = await bot.get_chat_member(chat_id, user.id)
-            return member.status in ["administrator", "creator"]
         except Exception:
             return False
+        is_admin = member.status in ["administrator", "creator"]
+        _admin_cache[(chat_id, user.id)] = is_admin
+        return is_admin
 
     return False

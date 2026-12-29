@@ -1,4 +1,5 @@
 import re
+from utils.text_cleaner import cached_search
 from typing import Set
 from utils.text_cleaner import normalize_text_for_filter, strip_all_delimiters
 
@@ -98,7 +99,7 @@ class ScriptDetector:
         normalized = normalize_text_for_filter(text_lower)
         for kw in self.vip_keywords:
             pattern = r'(?:\b|\s|^)' + re.escape(kw) + r'(?:\b|\s|$)'
-            if re.search(pattern, text_lower) or re.search(pattern, normalized):
+            if cached_search(pattern, text_lower) or cached_search(pattern, normalized):
                 return True
         return False
 
@@ -110,7 +111,7 @@ class ScriptDetector:
         normalized = normalize_text_for_filter(text_lower)
         for kw in self.free_keywords:
             pattern = r'(?:\b|\s|^)' + re.escape(kw) + r'(?:\b|\s|$)'
-            if re.search(pattern, text_lower) or re.search(pattern, normalized):
+            if cached_search(pattern, text_lower) or cached_search(pattern, normalized):
                 return True
         return False
 
@@ -122,7 +123,7 @@ class ScriptDetector:
         normalized = normalize_text_for_filter(text_lower)
         for kw in self.pc_tool_keywords:
             pattern = r'(?:\b|\s|^)' + re.escape(kw) + r'(?:\b|\s|$)'
-            if re.search(pattern, text_lower) or re.search(pattern, normalized):
+            if cached_search(pattern, text_lower) or cached_search(pattern, normalized):
                 return True
         return False
 
@@ -144,7 +145,7 @@ class ScriptDetector:
         # 1. Regex word boundary matching
         for kw in self.keywords:
             pattern = r'(?:\b|\s|^)' + re.escape(kw) + r'(?:\b|\s|$)'
-            if re.search(pattern, text_lower) or re.search(pattern, normalized):
+            if cached_search(pattern, text_lower) or cached_search(pattern, normalized):
                 return True
 
         # 2. Key phrases

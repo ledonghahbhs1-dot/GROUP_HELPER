@@ -1,4 +1,5 @@
 import re
+from utils.text_cleaner import cached_search
 from typing import Set, Tuple
 from utils.text_cleaner import normalize_text_for_filter, strip_all_delimiters
 
@@ -63,7 +64,7 @@ class IssueDetector:
 
         for kw in self.keywords:
             pattern = r'(?:\b|\s|^)' + re.escape(kw) + r'(?:\b|\s|$)'
-            if re.search(pattern, text_lower) or re.search(pattern, normalized):
+            if cached_search(pattern, text_lower) or cached_search(pattern, normalized):
                 return True, kw
 
         return False, ""

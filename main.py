@@ -12,6 +12,8 @@ from database.db import db
 from database.referral import referral_store
 from utils.emoji_helper import emoji_mgr
 from utils.logger import logger
+from utils.auth import forget_admin_status
+from utils import groq_client
 from filters.spam_filter import spam_filter
 
 from handlers.admin_handlers import router as admin_router
@@ -100,6 +102,12 @@ async def main():
     )
     dp = Dispatcher()
 
+    async def refresh_admin_status(handler, event, data):
+        forget_admin_status(event.chat.id, event.new_chat_member.user.id)
+        return await handler(event, data)
+
+    dp.chat_member.outer_middleware(refresh_admin_status)
+
     # 4. Register Handlers in priority order
     dp.include_router(admin_router)
     dp.include_router(referral_router)
@@ -148,6 +156,7 @@ async def main():
     try:
         await dp.start_polling(bot, allowed_updates=["message", "chat_member", "callback_query"])
     finally:
+        await groq_client.close()
         await bot.session.close()
         logger.info("Bot stopped gracefully.")
 
